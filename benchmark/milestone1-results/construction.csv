@@ -1,0 +1,3 @@
+checkout,julia,threads,setup_first_seconds,setup_sample_1_seconds,setup_sample_2_seconds,setup_sample_3_seconds,setup_median_seconds
+1394c91,1.12.7,1,29.974050616,22.909143645,23.153116816,24.649154222,23.153116816
+milestone1,1.12.7,1,6.164629537,0.951429424,0.960441339,0.97590401,0.960441339

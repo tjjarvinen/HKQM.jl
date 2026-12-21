@@ -34,6 +34,8 @@ module QuantumSystem
     export exchange_operator
     export fock_matrix
     export gradient_operator
+    export helmholtz_accuracy
+    export poisson_accuracy
     export helmholtz_equation
     export hf_energy
     export ketbra

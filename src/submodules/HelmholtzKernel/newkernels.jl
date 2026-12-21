@@ -31,6 +31,7 @@ function build_F_primitives(maxk::Int, t::T) where {T}
     F = Vector{FPrimitive{T}}(undef, maxk + 1)
 
     F[1] = FPrimitive{T}(t, T[], sqrt(T(pi)) / (2t))          # F_0
+    maxk == 0 && return F
     F[2] = FPrimitive{T}(t, T[-one(T)/(2t^2)], zero(T))       # F_1
 
     for k in 2:maxk
@@ -73,20 +74,21 @@ function evaluate_E_all(s, c, d, Fs::Vector{FPrimitive{T}}) where T
     cT = T(c)
     dT = T(d)
 
+    differences = [evaluate_H(r, Fs[r+2], sT-cT) -
+                   evaluate_H(r, Fs[r+2], sT-dT) for r in 0:maxn]
+    powers = [sT^n for n in 0:maxn]
+
     @inbounds for n in 0:maxn
         total = zero(T)
 
         for r in 0:n
-            coeff = T(binomial(n, r)) * sT^(n-r)
+            coeff = T(binomial_exact(n, r)) * powers[n-r+1]
 
             if isodd(r)
                 coeff = -coeff
             end
 
-            H_sc = evaluate_H(r, Fs[r+2], sT - cT)
-            H_sd = evaluate_H(r, Fs[r+2], sT - dT)
-
-            total += coeff * (H_sc - H_sd)
+            total += coeff * differences[r+1]
         end
 
         Es[n+1] = total
@@ -116,23 +118,16 @@ function evaluate_G_all(s, c, d, Fs::Vector{FPrimitive{T}}) where T
                     evaluate(Fs[ℓ + 1], zd)
     end
 
+    powers = [sT^n for n in 0:maxF]
     @inbounds for n in 0:maxF
-        for m in 0:maxF
-            if n + m <= maxF
-                total = zero(T)
-
-                for r in 0:n
-                    coeff = T(binomial(n, r)) * sT^(n - r)
-
-                    if isodd(r)
-                        coeff = -coeff
-                    end
-
-                    total += coeff * ΔF[m + r + 1]
-                end
-
-                Gs[n + 1, m + 1] = total
+        coeffs = [T(binomial_exact(n, r)) * powers[n-r+1] * (isodd(r) ? -1 : 1)
+                  for r in 0:n]
+        for m in 0:maxF-n
+            total = zero(T)
+            for r in 0:n
+                total += coeffs[r+1] * ΔF[m+r+1]
             end
+            Gs[n+1, m+1] = total
         end
     end
 
@@ -166,24 +161,19 @@ function evaluate_I_all(
     Gs_a = evaluate_G_all(aT, cT, dT, Fs)
     Gs_b = evaluate_G_all(bT, cT, dT, Fs)
 
+    maxdegree = Px + Qy
+    differences = [[integrate_shifted_F_from_tables(n, k, Fs, Es_b, Gs_b) -
+                    integrate_shifted_F_from_tables(n, k, Fs, Es_a, Gs_a)
+                    for n in 0:maxdegree-k] for k in 0:Px]
+
     Is = Matrix{T}(undef, Px + 1, Qy + 1)
-
-    @inbounds for p in 0:Px
-        for q in 0:Qy
-            total = zero(T)
-
-            for k in 0:p
-                n = p + q - k
-                coeff = T(binomial(p, k))
-
-                J_b = integrate_shifted_F_from_tables(n, k, Fs, Es_b, Gs_b)
-                J_a = integrate_shifted_F_from_tables(n, k, Fs, Es_a, Gs_a)
-
-                total += coeff * (J_b - J_a)
-            end
-
-            Is[p + 1, q + 1] = total
+    @inbounds for p in 0:Px, q in 0:Qy
+        total = zero(T)
+        for k in 0:p
+            n = p + q - k
+            total += T(binomial_exact(p, k)) * differences[k+1][n+1]
         end
+        Is[p+1, q+1] = total
     end
 
     return Is
@@ -216,210 +206,144 @@ end
 
 
 
-function evaluate_K_block(
-    elem_x,
-    elem_y,
-    t;
-    precision::Int = 256,
-    return_type = Float64,
-)
-    setprecision(BigFloat, precision) do
-        coeffs_x = global_polynomial_coefficients_big(elem_x; precision=precision)
-        coeffs_y = global_polynomial_coefficients_big(elem_y; precision=precision)
+binomial_exact(n, k) = n <= 66 ? binomial(n, k) : binomial(big(n), k)
 
-        Px = size(coeffs_x, 2) - 1
-        Qy = size(coeffs_y, 2) - 1
+const ElementGridVector1D = Union{ElementGridVectorLegendre,ElementGridVectorLobatto}
+const ElementGrid1D = Union{ElementGridLegendre,ElementGridLobatto}
+const KERNEL_PRECISION_LOCK = ReentrantLock()
 
-        a = BigFloat(ustrip(elem_x.element.low))
-        b = BigFloat(ustrip(elem_x.element.high))
-        c = BigFloat(ustrip(elem_y.element.low))
-        d = BigFloat(ustrip(elem_y.element.high))
-
-        tB = BigFloat(t)
-
-        Fs = build_F_primitives(Px + Qy + 1, tB)
-        Is = evaluate_I_all(Px, Qy, a, b, c, d, Fs)
-
-        Kbig = Matrix{BigFloat}(undef, size(coeffs_x, 1), size(coeffs_y, 1))
-
-        @inbounds for i in axes(coeffs_x, 1)
-            for j in axes(coeffs_y, 1)
-                total = zero(BigFloat)
-
-                for p in 0:Px
-                    for q in 0:Qy
-                        total += coeffs_x[i, p+1] *
-                                 coeffs_y[j, q+1] *
-                                 Is[p+1, q+1]
-                    end
-                end
-
-                Kbig[i, j] = total
-            end
-        end
-
-        return return_type.(Kbig)
+function with_kernel_precision(f, bits)
+    bits >= 32 || throw(ArgumentError("construction precision must be at least 32 bits"))
+    lock(KERNEL_PRECISION_LOCK) do
+        setprecision(f, BigFloat, bits)
     end
 end
 
+function local_coefficients(eg)
+    ξ = BigFloat.(eg.basis.nodes)
+    V = [x^p for x in ξ, p in 0:length(ξ)-1]
+    return Matrix(transpose(V \ Matrix{BigFloat}(I, length(ξ), length(ξ))))
+end
 
-function evaluate_K_block(
-    coeffs_x::AbstractMatrix{T},  # size nbasis_x × (Px+1)
-    coeffs_y::AbstractMatrix{T},  # size nbasis_y × (Qy+1)
-    I::AbstractMatrix{T},
-) where T
-    nbx = size(coeffs_x, 1)
-    nby = size(coeffs_y, 1)
+# One common affine coordinate per pair keeps the primitive arguments bounded
+# and makes absolute translations irrelevant to the polynomial expansion.
+function pair_bounds(x, y)
+    a, b = BigFloat.(ustrip.(element_bounds(x)))
+    c, d = BigFloat.(ustrip.(element_bounds(y)))
+    low, high = min(a,c), max(b,d)
+    scale = (high-low)/2
+    normalize(z) = (z-low)/scale - 1
+    return (normalize(a), normalize(b), normalize(c), normalize(d)), scale
+end
 
-    K = Matrix{T}(undef, nbx, nby)
+function pair_coefficients(local_coeffs, a, b)
+    halfwidth = (b-a)/2
+    shift = (b+a)/2
+    n = size(local_coeffs, 2)
+    transform = [r <= p ? binomial_exact(p,r) * (-shift)^(p-r) / halfwidth^p :
+                 zero(BigFloat) for p in 0:n-1, r in 0:n-1]
+    return local_coeffs * transform
+end
 
-    @inbounds for i in 1:nbx
-        for j in 1:nby
-            total = zero(T)
+function kernel_pair(x, y, cx, cy)
+    bounds, scale = pair_bounds(x, y)
+    a, b, c, d = bounds
+    return (; bounds, scale, cx=pair_coefficients(cx,a,b), cy=pair_coefficients(cy,c,d),
+            wx=polynomial_integrals(cx) .* ((b-a)/2*scale),
+            wy=polynomial_integrals(cy) .* ((d-c)/2*scale))
+end
 
-            for p in 0:size(coeffs_x, 2)-1
-                for q in 0:size(coeffs_y, 2)-1
-                    total += coeffs_x[i, p+1] * coeffs_y[j, q+1] * I[p+1, q+1]
-                end
-            end
+function polynomial_integrals(coeffs)
+    return coeffs * [iseven(p) ? BigFloat(2)/(p+1) : zero(BigFloat)
+                     for p in 0:size(coeffs, 2)-1]
+end
 
-            K[i, j] = total
+function kernel_block(pair, t, bits)
+    scaled_t = BigFloat(t)*pair.scale
+    if 2*scaled_t <= ldexp(one(BigFloat),-cld(bits,2))
+        return pair.wx * transpose(pair.wy)
+    end
+    px, py = size(pair.cx, 2)-1, size(pair.cy, 2)-1
+    fs = build_F_primitives(px+py+1, scaled_t)
+    moments = evaluate_I_all(px, py, pair.bounds..., fs)
+    return (pair.cx * moments * transpose(pair.cy)) .* pair.scale^2
+end
+
+# Protect the requested precision against inverse powers of small t in the
+# primitive recurrence and amplification from changing polynomial coordinates.
+function working_precision(x, y, t, bits)
+    isfinite(t) && t >= 0 || throw(ArgumentError("t must be finite and nonnegative"))
+    px, py = length(x)-1, length(y)-1
+    # The power-basis changes and primitive sums both amplify rounding with
+    # increasing degree. Reserve 64 bits beyond the degree-dependent budget
+    # for real storage. A larger user-selected precision remains available.
+    base = max(bits,32*cld(64+3*(px+py),32))
+    iszero(t) && return base
+    a, b = BigFloat.(ustrip.(element_bounds(x)))
+    c, d = BigFloat.(ustrip.(element_bounds(y)))
+    span = exponent(max(b,d)-min(a,c))
+    wx, wy = exponent(b-a), exponent(d-c)
+    small_t = max(0, -exponent(float(t))-span)
+    small_t >= cld(bits,2)+2 && return base
+    cancellation = (px+py+3)*small_t +
+                   px*max(0,span-wx-1) + py*max(0,span-wy-1)
+    # Bucket the guard bits so repeated t points can share shifted coefficients.
+    return base + 32*cld(cancellation,32)
+end
+
+store_kernel(T, K, bits) = T.(K)
+store_kernel(::Type{BigFloat}, K, bits) = map(x -> BigFloat(x; precision=bits), K)
+
+function evaluate_K_block(x::ElementGrid1D, y::ElementGrid1D, t;
+                          precision::Int=256, return_type=Float64)
+    unit(x) == unit(y) || throw(ArgumentError("spatial elements must use the same units"))
+    precision >= 32 || throw(ArgumentError("construction precision must be at least 32 bits"))
+    bits = working_precision(x, y, t, precision)
+    return with_kernel_precision(bits) do
+        pair = kernel_pair(x, y, local_coefficients(x), local_coefficients(y))
+        store_kernel(return_type, kernel_block(pair,t,precision), precision)
+    end
+end
+
+function element_ranges(grid::ElementGridVector1D)
+    start = 1
+    overlap = grid isa ElementGridVectorLobatto ? 1 : 0
+    return map(grid.elements) do elem
+        inds = start:start+length(elem)-1
+        start = last(inds)+1-overlap
+        inds
+    end
+end
+
+function kernel_pairs(x, y)
+    symmetric = x === y
+    cx = local_coefficients.(x.elements)
+    cy = symmetric ? cx : local_coefficients.(y.elements)
+    gx, gy = element_ranges(x), element_ranges(y)
+    return [(; pair=kernel_pair(x.elements[i], y.elements[j], cx[i], cy[j]),
+              rows=gx[i], cols=gy[j], mirror=symmetric && i != j)
+            for i in eachindex(cx) for j in (symmetric ? i : 1):length(cy)]
+end
+
+function assemble_kernel(pairs, t, nx, ny, bits)
+    K = zeros(BigFloat, nx, ny)
+    for (; pair, rows, cols, mirror) in pairs
+        block = kernel_block(pair,t,bits)
+        @views K[rows, cols] .+= block
+        if mirror
+            @views K[cols, rows] .+= transpose(block)
         end
     end
-
     return K
 end
 
-
-
-function local_polynomial_coefficients_big(eg; precision=256)
-    setprecision(BigFloat, precision) do
-        ξ = BigFloat.(eg.basis.nodes)
-        N = length(ξ)
-
-        V = Matrix{BigFloat}(undef, N, N)
-
-        @inbounds for i in 1:N
-            V[i, 1] = one(BigFloat)
-            for p in 2:N
-                V[i, p] = V[i, p-1] * ξ[i]
-            end
-        end
-
-        C = V \ Matrix{BigFloat}(I, N, N)
-
-        return C'  # rows = basis functions, columns = powers of ξ
+function evaluate_K_matrix(x::ElementGridVector1D, y::ElementGridVector1D, t;
+                           precision::Int=256, return_type=Float64)
+    unit(x) == unit(y) || throw(ArgumentError("spatial grids must use the same units"))
+    precision >= 32 || throw(ArgumentError("construction precision must be at least 32 bits"))
+    bits = maximum(working_precision(a,b,t,precision) for a in x.elements for b in y.elements)
+    return with_kernel_precision(bits) do
+        K = assemble_kernel(kernel_pairs(x,y),t,length(x),length(y),precision)
+        store_kernel(return_type,K,precision)
     end
-end
-
-function global_polynomial_coefficients_big(eg; precision=256)
-    Cξ = local_polynomial_coefficients_big(eg; precision=precision)
-
-    setprecision(BigFloat, precision) do
-        N = size(Cξ, 2)
-
-        scale = BigFloat(ustrip(eg.scaling))
-        shift = BigFloat(ustrip(eg.shift))
-
-        Cx = zeros(BigFloat, size(Cξ))
-
-        @inbounds for i in axes(Cξ, 1)
-            for p in 0:N-1
-                c = Cξ[i, p+1] / scale^p
-
-                for r in 0:p
-                    Cx[i, r+1] += c *
-                                  BigFloat(binomial(p, r)) *
-                                  (-shift)^(p-r)
-                end
-            end
-        end
-
-        return Cx
-    end
-end
-
-
-function element_global_indices(
-    egv::ElementGridVectorLegendre,
-    ie::Int,
-)
-    return findall(pair -> pair.first == ie, egv.index)
-end
-
-
-const ElementGridVector1D = Union{
-    ElementGridVectorLegendre,
-    ElementGridVectorLobatto,
-}
-
-
-
-function evaluate_K_matrix(
-    egv_x::ElementGridVector1D,
-    egv_y::ElementGridVector1D,
-    t;
-    precision::Int = 256,
-    return_type = Float64,
-)
-    K = zeros(return_type, length(egv_x), length(egv_y))
-
-    @inbounds for ix in eachindex(egv_x.elements)
-        elem_x = egv_x.elements[ix]
-        gx = element_global_indices(egv_x, ix)
-
-        for iy in eachindex(egv_y.elements)
-            elem_y = egv_y.elements[iy]
-            gy = element_global_indices(egv_y, iy)
-
-            Kblock = evaluate_K_block(
-                elem_x,
-                elem_y,
-                t;
-                precision = precision,
-                return_type = return_type,
-            )
-
-            for i_local in axes(Kblock, 1)
-                i_global = gx[i_local]
-
-                for j_local in axes(Kblock, 2)
-                    j_global = gy[j_local]
-
-                    K[i_global, j_global] += Kblock[i_local, j_local]
-                end
-            end
-        end
-    end
-
-    return K
-end
-
-
-function element_global_indices(
-    egv::ElementGridVectorLobatto,
-    ie::Int,
-)
-    elem = egv.elements[ie]
-    nloc = length(elem)
-
-    inds = Vector{Int}(undef, nloc)
-
-    @inbounds for ig in 1:nloc
-        idx = findfirst(==(ie => ig), egv.index)
-
-        if idx === nothing
-            # For Lobatto, the last point of element ie is shared with
-            # the first point of element ie+1.
-            if ig == nloc && ie < length(egv.elements)
-                idx = findfirst(==((ie + 1) => 1), egv.index)
-            else
-                error("Could not map local index ($ie, $ig) to global index")
-            end
-        end
-
-        inds[ig] = idx
-    end
-
-    return inds
 end

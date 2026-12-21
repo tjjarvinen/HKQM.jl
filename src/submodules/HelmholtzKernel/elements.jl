@@ -21,7 +21,8 @@ struct Element1D{T} <: AbstractElement{1}
     low::T
     high::T
     function Element1D(low, high)
-        @assert high > low
+        @assert isfinite(low) && isfinite(high) && high > low
+        @assert isfinite(high-low)
         @assert dimension(low) == dimension(high)
         T = unit(low)
         tmp = promote( ustrip(low), ustrip(T, high) )
@@ -117,7 +118,7 @@ Unitful.uconvert(T, ev::ElementVector) = ElementVector( map( x->uconvert(T,x), e
 
 function element_bounds(ev::AbstractElementArray{<:Any,1})
     low = element_bounds(ev[1])[1]
-    high = element_bounds(ev[2])[2]
+    high = element_bounds(ev[end])[2]
     return (low, high)
 end
 
@@ -137,8 +138,9 @@ struct ElementGridLegendre{T} <: AbstractElementGrid{T, 1}
     scaling::T
     shift::T
     function ElementGridLegendre(DT::DataType, element, n::Int)
-        scaling = ustrip(element_size(element) ) / 2 
-        shift = ustrip(sum(element_bounds(element)) ) / 2
+        n >= 1 || throw(ArgumentError("Legendre elements need at least one node"))
+        scaling = DT(ustrip(element_size(element))) / 2
+        shift = DT(ustrip(element.low)) + scaling
         new{DT}(GaussLegendre(n-1, DT), element, scaling, shift)
     end
 end
@@ -149,8 +151,9 @@ struct ElementGridLobatto{T} <: AbstractElementGrid{T, 1}
     scaling::T
     shift::T
     function ElementGridLobatto(DT::DataType, element, n::Int)
-        scaling = (ustrip ∘ element_size)(element) / 2 
-        shift = (ustrip ∘ sum ∘ element_bounds)(element) / 2
+        n >= 2 || throw(ArgumentError("Lobatto elements need at least two nodes"))
+        scaling = DT(ustrip(element_size(element))) / 2
+        shift = DT(ustrip(element.low)) + scaling
         new{DT}(LobattoLegendre(n-1, DT), element, scaling, shift)
     end
 end
@@ -184,7 +187,7 @@ get_derivative_matrix(eg::Union{ElementGridLegendre, ElementGridLobatto}) = eg.b
 get_weight(eg::Union{ElementGridLegendre, ElementGridLobatto}) = eg.basis.weights * eg.scaling
 
 function element_size(eg::Union{ElementGridLegendre{T}, ElementGridLobatto{T}}) where {T}
-    T(element_size(eg.element))
+    T(ustrip(element_size(eg.element))) * unit(eg)
 end 
 
 get_element(eg::Union{ElementGridLegendre, ElementGridLobatto}) = eg.element
@@ -324,7 +327,7 @@ function get_derivative_matrix(egv::ElementGridVectorLobatto)
         return get_derivative_matrix(egv.elements[begin])
     end
     # Build derivative matrix and integration weights
-    dv = [ derivative_matrix(x) for x in egv.elements ]
+    dv = get_derivative_matrix.(egv.elements)
     cr = [ length(x) for x in egv.elements ]
     # Size of derivative matrix. Lobatto basis overlaps with adjacent elements
     # and we need to remove this overlap, by reducing number of points.
@@ -370,24 +373,68 @@ end
 
 ## Multidimensional element grids
 
-struct ElementGridArray{T,TV,TA,N} <: AbstractElementGrid{SVector{N,T}, N}
+"""
+    ElementGridArray(x, y, z; tgrid, kernel_type, precision=256, ntasks,
+                     mass_matrix=:lumped)
+
+Cache axis kernels for spatial element vectors that share a native length unit
+and coordinate type. The default auxiliary rule uses 32 Legendre points in each
+of [0,20], [20,100] and [100,800] in native inverse length. Kernel storage
+defaults to the coordinate type. Construction precision is in bits, with guard
+bits added for cancellation in the primitive recursion.
+
+Use `mass_matrix=:exact` to cache exact Lobatto mass factorizations. Legendre
+projection uses the quadrature diagonal for either option.
+"""
+struct ElementGridArray{T,TV,TA,N,K,W,M,Q} <: AbstractElementGrid{SVector{N,T}, N}
     elements::Vector{AbstractElementGrid{T, 1}}
     derivatives::Vector{TA}
     r::Vector{TV}
-    weights::AbstractArray{T,N}
-    Ttensor::NTuple{N,KernelTensor1D{T}}
-    function ElementGridArray(egv::AbstractElementGrid{T, 1}...; array_type=Array) where T
-        u = unit(egv[begin])
-        @assert all( x->unit(x)==u, egv)
-        d = [ array_type( get_derivative_matrix(x) ) for x in egv]
-        w = build_weight_tensor( [ array_type( get_weight(x) ) for x in egv]... )
-        r = [ array_type( x ) for x in egv ]
-        tgrid = ElementGridVectorLegendre(ElementVector(T(0), T(20), T(100), T(800)), 32)
-        Ttensor = map( egv ) do egvᵢ
-            build_kernel_tensor_1d(egvᵢ, tgrid)
+    weights::W
+    Ttensor::NTuple{N,K}
+    mass_matrix::Symbol
+    mass_factors::M
+    construction_precision::Int
+    auxiliary_bounds::Q
+    auxiliary_counts::Union{Nothing,Vector{Int}}
+end
+
+function ElementGridArray(grids::AbstractElementGrid{T,1}...; array_type=Array,
+                          tgrid=AuxiliaryGrid(T, (0,20,100,800), 32),
+                          kernel_type::Type{<:AbstractFloat}=T,
+                          precision::Int=256, ntasks::Int=Threads.nthreads(),
+                          mass_matrix::Symbol=:lumped) where T
+    isempty(grids) && throw(ArgumentError("at least one spatial axis is required"))
+    mass_matrix in (:lumped, :exact) ||
+        throw(ArgumentError("mass_matrix must be :lumped or :exact"))
+    u = unit(first(grids))
+    all(g -> unit(g) == u, grids) || throw(ArgumentError("spatial axes must use the same units"))
+    d = [array_type(get_derivative_matrix(g)) for g in grids]
+    w = build_weight_tensor([array_type(get_weight(g)) for g in grids]...)
+    r = [array_type(g) for g in grids]
+    quadrature = native_auxiliary(tgrid, u)
+    cache = IdDict()
+    tensors = map(grids) do g
+        get!(cache, g) do
+            build_kernel_tensor_1d(g, quadrature; precision, return_type=kernel_type, ntasks)
         end
-        new{T, typeof(r[begin]), typeof(d[begin]), length(egv)}(collect(egv), d, r, w, Ttensor)
     end
+    factors = if mass_matrix === :exact && any(g -> g isa ElementGridVectorLobatto, grids)
+        mass_cache = IdDict()
+        map(grids) do g
+            get!(mass_cache,g) do
+                mass_factor(g)
+            end
+        end
+    else
+        nothing
+    end
+    bounds = isnothing(quadrature.bounds) ? nothing : copy(quadrature.bounds)
+    counts = isnothing(quadrature.counts) ? nothing : copy(quadrature.counts)
+    return ElementGridArray{T,eltype(r),eltype(d),length(grids),typeof(first(tensors)),
+                            typeof(w),typeof(factors),typeof(bounds)}(
+        collect(AbstractElementGrid{T,1},grids), d, r, w, tensors,
+        mass_matrix, factors, precision, bounds, counts)
 end
 
 # functions needed to build weight
@@ -490,15 +537,15 @@ end
 
 # Ease of use constructors
 
-function ElementGridSymmetricBox(T, a, ne::Int, ngp::Int; array_type=Array)
+function ElementGridSymmetricBox(T, a, ne::Int, ngp::Int; kwargs...)
     ev = ElementVector( range(-a/2, stop=a/2; length=ne+1)... )
     ego = ElementGridVectorLobatto(T, ev, ngp)
-    return ElementGridArray(ego, ego, ego; array_type=array_type)
+    return ElementGridArray(ego, ego, ego; kwargs...)
 end
 
 
-function ElementGridSymmetricBox(a, ne::Int, ngp::Int; array_type=Array)
-    return ElementGridSymmetricBox(Float64, a, ne, ngp; array_type=array_type)
+function ElementGridSymmetricBox(a, ne::Int, ngp::Int; kwargs...)
+    return ElementGridSymmetricBox(Float64, a, ne, ngp; kwargs...)
 end
 
 ##

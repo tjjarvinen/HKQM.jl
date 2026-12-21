@@ -14,6 +14,8 @@ makedocs(
         "Changing Data Types" => "different-variables.md",
         "Theory" => "theory.md",
         "Accuracy Tests" => "accuracy.md",
+        "Galerkin Green's Functions" => "galerkin-kernels.md",
+        "Milestone 1 Results" => "milestone1-results.md",
         "Visualizing Wave Function" => "visualization.md",
         "Toroidal and Poloidal Currents" => "toroidal-poloidal.md"
     ]

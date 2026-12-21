@@ -20,3 +20,5 @@ disable_logging(Logging.Info)
 
 include("test-new.jl")
 include("test-quantumsystem.jl")
+
+include("test-milestone1.jl")

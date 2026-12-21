@@ -18,51 +18,15 @@ function particle_in_box(ceg, nx::Int, ny::Int, nz::Int)
 end
 
 
-# function helmholtz_equation(qs::QuantumState, k)
-#     ega = get_elementgrid(qs)
-#     k = ustrip(unit(ega)^-1, k)
-#     @argcheck k > 0
-#     #tx = default_transformation_tensor(ega, 1)
-#     #ty = default_transformation_tensor(ega, 2)
-#     #tz = default_transformation_tensor(ega, 3)
-#     #tx = HelmholtzTensor(tx, k)
-#     #ty = HelmholtzTensor(ty, k)
-#     #tz = HelmholtzTensor(tz, k)
-#     #tmp = apply_transformation(qs.psi, tx, ty, tz)
-#     T = promote_type(eltype(qs.psi), typeof(k))
-#     tmp = similar(qs.psi, T)
-#     apply_helmholtz!(tmp, qs.psi, ega.Ttensor[1], ega.Ttensor[2], ega.Ttensor[3], k)
-#     return QuantumState(ega, tmp, unit(qs)*unit(ega)^2)
-# end
+"""
+    helmholtz_equation(source::QuantumState, k)
 
+Apply the positive Yukawa kernel to a source. The result has units of source
+times length squared. Supply `k` in native inverse length or with explicit units.
+"""
 function helmholtz_equation(qs::QuantumState, k)
-    ega = get_elementgrid(qs)
-
-    k_native = ustrip(unit(ega)^-1, k)
-    @argcheck k_native > 0
-
-    T = promote_type(eltype(qs.psi), typeof(k_native))
-
-    tmp = similar(qs.psi, T)
-
-    apply_helmholtz!(
-        tmp,
-        qs.psi,
-        ega.Ttensor[1],
-        ega.Ttensor[2],
-        ega.Ttensor[3],
-        T(k_native),
-    )
-
-    # apply_helmholtz! gives Galerkin load.
-    # QuantumState expects nodal/grid values.
-    tmp ./= ega.weights
-
-    return QuantumState(
-        ega,
-        tmp,
-        unit(qs) * unit(ega)^2,
-    )
+    grid = get_elementgrid(qs)
+    return QuantumState(grid, apply_helmholtz(grid, qs.psi, k), unit(qs)*unit(grid)^2)
 end
 
 
@@ -71,7 +35,8 @@ function helmholtz_equation(qs::QuantumState, H::HamiltonOperator)
     E = (real ∘ braket)(qs,H,qs)
     T = eltype(H.V.vals) #NOTE might need to remove T for forward more AD
     k = sqrt(-T(2H.T.m) * E)/u"ħ_au" 
-    ϕ = H.V * ( T(H.T.m*u"ħ_au^-2") * qs )
+    # (-∇² + k²)ψ = -2mVψ/ħ² and the positive Yukawa kernel gives 4π times the inverse.
+    ϕ = H.V * ((-T(H.T.m*u"ħ_au^-2") / (T(2)*T(pi))) * qs)
     ψ = helmholtz_equation(ϕ, k)
     normalize!(ψ)
     return ψ

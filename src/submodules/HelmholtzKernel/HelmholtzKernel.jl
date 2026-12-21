@@ -3,7 +3,6 @@ module HelmholtzKernel
 
 using LinearAlgebra
 using KernelAbstractions
-using OhMyThreads: @tasks, @set, tmap
 using PolynomialBases
 using SpecialFunctions: erf, erfc
 using StaticArrays
@@ -11,6 +10,11 @@ using TensorOperations
 using Unitful
 using UnitfulAtomic
 
+export AuxiliaryGrid
+export build_kernel_tensor_1d
+export apply_helmholtz
+export apply_poisson
+export project_load!
 export apply_helmholtz!
 export apply_poisson!
 export apply_transformation
@@ -46,18 +50,11 @@ export ElementVector
 export HelmholtzTensor
 export PoissonTensor
 
-struct KernelTensor1D{T}
-    nodes::Vector{T}
-    weights::Vector{T}
-    Tmat::Array{T,3}   # Tmat[i, j, it]
+struct KernelTensor1D{T,Q}
+    nodes::Vector{Q}
+    weights::Vector{Q}
+    Tmat::Array{T,3}
 end
-
-struct KernelTensor3D{T}
-    x::KernelTensor1D{T}
-    y::KernelTensor1D{T}
-    z::KernelTensor1D{T}
-end
-
 
 include("elements.jl")
 include("greensfunctions.jl")
