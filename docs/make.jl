@@ -16,6 +16,8 @@ makedocs(
         "Accuracy Tests" => "accuracy.md",
         "Galerkin Green's Functions" => "galerkin-kernels.md",
         "Milestone 1 Results" => "milestone1-results.md",
+        "Isolated Bound States" => "bound-states.md",
+        "Milestone 2 Results" => "milestone2-results.md",
         "Visualizing Wave Function" => "visualization.md",
         "Toroidal and Poloidal Currents" => "toroidal-poloidal.md"
     ]

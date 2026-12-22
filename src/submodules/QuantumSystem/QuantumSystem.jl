@@ -3,7 +3,13 @@ module QuantumSystem
     using ArgCheck
     using Distributed
     using KernelAbstractions
+    import LinearAlgebra
     import LinearAlgebra: dot, ⋅
+    using LinearAlgebra: mul!, Hermitian, eigen, svdvals, I, opnorm
+    using PolynomialBases: GaussLegendre, interpolation_matrix
+    using ..HelmholtzKernel: metric_dot, metric_action!, uses_diagonal_mass, tensor_scratch,
+        contract_x!, contract_y!, contract_z!, contract_add!, solve_mass_axis!,
+        element_ranges, kernel_calculation_type, green_load!, tail_factor, check_destination
     import LinearAlgebra: cross, ×
     using LinearAlgebra: diag
     import LinearAlgebra: normalize!
@@ -21,6 +27,8 @@ module QuantumSystem
     export HamiltonOperatorFreeParticle
     export HamiltonOperatorMagneticField
     export LaplaceOperator
+    export LocalPotential, LocalPotentialWorkspace, apply_potential!, kinetic_expectation
+    export EigensolveResult, eigensolve, orthonormalize!
     export QuantumState
     export ScalarOperator
     export SlaterDeterminant
@@ -50,6 +58,7 @@ module QuantumSystem
 
     include("quantum_states.jl")
     include("operators.jl")
+    include("galerkin-operators.jl")
     include("utils.jl")
     include("electronic_structure.jl")
     include("solvers.jl")

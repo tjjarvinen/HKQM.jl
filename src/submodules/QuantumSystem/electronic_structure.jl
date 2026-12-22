@@ -20,11 +20,12 @@ native coordinate volume, with the charge unit stored on the operator.
 Dimensionless input is interpreted in elementary charges. The result expresses
 the potential energy of a positive elementary test charge in hartrees.
 """
-function electric_potential(cdensity::ScalarOperator{TA,T,3}; correction=true) where {TA,T}
+function electric_potential(cdensity::ScalarOperator{TA,T,3}; correction=true,
+                            tail_correction=get_elementgrid(cdensity).tail_correction) where {TA,T}
     @argcheck dimension(cdensity) == dimension(u"C") || dimension(cdensity) == dimension(1)
     grid = get_elementgrid(cdensity)
     @argcheck dimension(grid) == dimension(u"m")
-    values = apply_poisson(grid,cdensity.vals)
+    values = apply_poisson(grid,cdensity.vals; tail_correction)
     R = typeof(real(zero(eltype(values))))
     charge = dimension(cdensity) == dimension(u"C") ?
              R(ustrip(u"e_au",one(R)*unit(cdensity))) : one(R)
@@ -43,22 +44,11 @@ abstract type AbstractSlaterDeterminant <: AbstractVector{QuantumState} end
 struct SlaterDeterminant <: AbstractSlaterDeterminant
     orbitals::Vector{QuantumState}
     function SlaterDeterminant(orbitals::AbstractVector; orthogonalize=true)
-        function _gram_schmit(orbitals::AbstractVector)
-            out = []
-            push!(out, orbitals[begin])
-            for i in 2:length(orbitals)
-                tmp = sum( x -> braket(out[x], orbitals[i])*out[x], 1:i-1 )
-                push!(out, orbitals[i] - tmp)
-            end
-            return normalize!.(out)
+        tmp = LinearAlgebra.normalize.(orbitals)
+        if orthogonalize
+            orthonormalize!(tmp)
         end
-        # We are changing orbitals so we need to take deepcopy
-        tmp = deepcopy.(orbitals)
-        if orthogonalize    
-            new( _gram_schmit(tmp) )
-        else
-            new( normalize.(tmp) )
-        end
+        new(tmp)
     end
 end
 

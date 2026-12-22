@@ -24,22 +24,25 @@ end
 Apply the positive Yukawa kernel to a source. The result has units of source
 times length squared. Supply `k` in native inverse length or with explicit units.
 """
-function helmholtz_equation(qs::QuantumState, k)
+function helmholtz_equation(qs::QuantumState, k; tail_correction=get_elementgrid(qs).tail_correction)
     grid = get_elementgrid(qs)
-    return QuantumState(grid, apply_helmholtz(grid, qs.psi, k), unit(qs)*unit(grid)^2)
+    return QuantumState(grid, apply_helmholtz(grid, qs.psi, k; tail_correction), unit(qs)*unit(grid)^2)
 end
 
 
 function helmholtz_equation(qs::QuantumState, H::HamiltonOperator)
-    normalize!(qs)
-    E = (real ∘ braket)(qs,H,qs)
-    T = eltype(H.V.vals) #NOTE might need to remove T for forward more AD
-    k = sqrt(-T(2H.T.m) * E)/u"ħ_au" 
-    # (-∇² + k²)ψ = -2mVψ/ħ² and the positive Yukawa kernel gives 4π times the inverse.
-    ϕ = H.V * ((-T(H.T.m*u"ħ_au^-2") / (T(2)*T(pi))) * qs)
-    ψ = helmholtz_equation(ϕ, k)
-    normalize!(ψ)
-    return ψ
+    source = LinearAlgebra.normalize(qs)
+    energy = real(braket(source,H,source))
+    energy < zero(energy) ||
+        throw(ArgumentError("the single-energy Helmholtz update requires negative energy; use eigensolve for fixed-shift preconditioning"))
+    grid = get_elementgrid(source)
+    potential = uconvert(u"hartree",potential_operator(H.V)*source)
+    R = typeof(real(zero(eltype(potential.psi))))
+    a = kinetic_scale(H.T,grid,u"hartree",R)
+    k = sqrt(-R(ustrip(u"hartree",energy))/a)
+    values = apply_helmholtz(grid,potential.psi,k)
+    values ./= -R(4)*R(pi)*a
+    return normalize!(QuantumState(grid,values))
 end
 
 

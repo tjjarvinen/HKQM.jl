@@ -17,7 +17,7 @@ end
 
 """
     poisson_accuracy(grid; alpha=1, center=(0,0,0), source_type, arrays=false,
-                     mass_matrix=grid.mass_matrix)
+                     mass_matrix=grid.mass_matrix, tail_correction=grid.tail_correction)
 
 Compare the nodal potential of a unit Gaussian charge against its full-space
 Coulomb potential. Alpha is in native inverse length squared, and center in
@@ -27,13 +27,13 @@ the sampled source, numerical solution and reference.
 """
 function poisson_accuracy(grid; alpha=1, center=(0,0,0),
                           source_type=eltype(grid.weights), arrays=false,
-                          mass_matrix=grid.mass_matrix)
-    return gaussian_accuracy(grid,alpha,center,nothing,source_type,arrays,mass_matrix)
+                          mass_matrix=grid.mass_matrix, tail_correction=grid.tail_correction)
+    return gaussian_accuracy(grid,alpha,center,nothing,source_type,arrays,mass_matrix,tail_correction)
 end
 
 """
     helmholtz_accuracy(grid; alpha=1, center=(0,0,0), k=1, source_type,
-                       arrays=false, mass_matrix=grid.mass_matrix)
+                       arrays=false, mass_matrix=grid.mass_matrix, tail_correction=grid.tail_correction)
 
 Compare the nodal Yukawa solution against a manufactured dimensionless Gaussian.
 Alpha and center follow [`poisson_accuracy`](@ref). k is in native inverse length
@@ -41,8 +41,8 @@ or can be supplied with units. k=0 tests the manufactured Poisson case.
 """
 function helmholtz_accuracy(grid; alpha=1, center=(0,0,0), k=1,
                              source_type=eltype(grid.weights), arrays=false,
-                             mass_matrix=grid.mass_matrix)
-    return gaussian_accuracy(grid,alpha,center,k,source_type,arrays,mass_matrix)
+                             mass_matrix=grid.mass_matrix, tail_correction=grid.tail_correction)
+    return gaussian_accuracy(grid,alpha,center,k,source_type,arrays,mass_matrix,tail_correction)
 end
 
 function gaussian_sample(r2, a, ::Nothing)
@@ -62,7 +62,7 @@ gaussian_reference(r2,a,k) = exp(-a*r2)
 gaussian_overlap(a,::Nothing) = sqrt(2a/typeof(a)(pi))
 gaussian_overlap(a,k) = (3a+k^2)/(4*typeof(a)(pi)) * (typeof(a)(pi)/(2a))^oftype(a,1.5)
 
-function gaussian_accuracy(grid, alpha, center, k, ::Type{S}, arrays, mass_matrix) where S
+function gaussian_accuracy(grid, alpha, center, k, ::Type{S}, arrays, mass_matrix, tail_correction) where S
     u = unit(grid)
     R = typeof(real(zero(S)))
     a = R(native_parameter(alpha,u^-2))
@@ -77,8 +77,8 @@ function gaussian_accuracy(grid, alpha, center, k, ::Type{S}, arrays, mass_matri
         sum(i -> abs2(T(grid.r[i][I[i]])-T(c[i])),1:3)
     source = [S(gaussian_sample(distances(I,C),C(a),isnothing(κ) ? nothing : C(κ)))
               for I in CartesianIndices(size(grid))]
-    elapsed = @elapsed numerical = isnothing(κ) ? apply_poisson(grid,source; mass_matrix) :
-                                                  apply_helmholtz(grid,source,κ; mass_matrix)
+    elapsed = @elapsed numerical = isnothing(κ) ? apply_poisson(grid,source; mass_matrix, tail_correction) :
+                                                  apply_helmholtz(grid,source,κ; mass_matrix, tail_correction)
     Q = promote_type(Float64,R,typeof(real(zero(eltype(numerical)))))
     aq = Q(a)
     kq = isnothing(κ) ? nothing : Q(κ)
@@ -95,7 +95,7 @@ function gaussian_accuracy(grid, alpha, center, k, ::Type{S}, arrays, mass_matri
     metadata = (; size=size(grid), basis=map(g -> nameof(typeof(g)),Tuple(grid.elements)),
                 element_bounds=map(g -> element_bounds.(g.elements),Tuple(grid.elements)),
                 element_nodes=map(g -> length.(g.elements),Tuple(grid.elements)),
-                mass_matrix, auxiliary_nodes=copy(quadrature.nodes),
+                mass_matrix, tail_correction, auxiliary_nodes=copy(quadrature.nodes),
                 auxiliary_weights=copy(quadrature.weights),
                 auxiliary_bounds=isnothing(grid.auxiliary_bounds) ? nothing : copy(grid.auxiliary_bounds),
                 auxiliary_counts=isnothing(grid.auxiliary_counts) ? nothing : copy(grid.auxiliary_counts),

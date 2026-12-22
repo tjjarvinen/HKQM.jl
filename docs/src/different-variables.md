@@ -9,7 +9,7 @@ using HKQM.HelmholtzKernel
 using HKQM.QuantumSystem
 using Unitful
 
-eg = ElementGridSymmetricBox(Float32, 5u"Å", 4, 24)
+eg = ElementGridSymmetricBox(Float32, 5u"Å", 2, 6)
 typeof(eg)
 ```
 
@@ -31,18 +31,14 @@ typeof(qs)
 
 ### Changing Type of Existing Data
 
-To change types use command `convert_variable_type`
+Build a new grid to change the coordinate precision and precomputed tensors.
+Convert the coefficients directly to use a different state type on an
+existing grid. Operator application promotes the state and grid types.
 
 ```@example f32
-eg_f64 = convert_variable_type(Float64, eg)
-
-typeof(eg_f64)
-```
-
-```@example f32
-qs = convert_variable_type(Float64, qs)
-
-typeof(qs)
+eg_f64 = ElementGridSymmetricBox(Float64, 5u"Å", 2, 6)
+qs_f64 = QuantumState(eg, Float64.(qs.psi), unit(qs))
+typeof(eg_f64), typeof(qs_f64)
 ```
 
 ## Changing Array Type

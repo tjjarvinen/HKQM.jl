@@ -375,32 +375,36 @@ end
 
 """
     ElementGridArray(x, y, z; tgrid, kernel_type, precision=256, ntasks,
-                     mass_matrix=:lumped)
+                     mass_matrix=:lumped, tail_correction=false)
 
 Cache axis kernels for spatial element vectors that share a native length unit
-and coordinate type. The default auxiliary rule uses 32 Legendre points in each
-of [0,20], [20,100] and [100,800] in native inverse length. Kernel storage
+and coordinate type. The default is the segmented physical rule from
+`default_auxiliary_grid`. Kernel storage
 defaults to the coordinate type. Construction precision is in bits, with guard
 bits added for cancellation in the primitive recursion.
 
 Use `mass_matrix=:exact` to cache exact Lobatto mass factorizations. Legendre
 projection uses the quadrature diagonal for either option.
 """
-struct ElementGridArray{T,TV,TA,N,K,W,M,Q} <: AbstractElementGrid{SVector{N,T}, N}
+struct ElementGridArray{T,TV,TA,N,K,W,M,Q,S,A} <: AbstractElementGrid{SVector{N,T}, N}
     elements::Vector{AbstractElementGrid{T, 1}}
     derivatives::Vector{TA}
     r::Vector{TV}
     weights::W
+    axis_weights::NTuple{N,TV}
     Ttensor::NTuple{N,K}
     mass_matrix::Symbol
     mass_factors::M
+    exact_mass::S
+    stiffness::A
+    tail_correction::Bool
     construction_precision::Int
     auxiliary_bounds::Q
     auxiliary_counts::Union{Nothing,Vector{Int}}
 end
 
 function ElementGridArray(grids::AbstractElementGrid{T,1}...; array_type=Array,
-                          tgrid=AuxiliaryGrid(T, (0,20,100,800), 32),
+                          tgrid=nothing, tail_correction::Bool=false,
                           kernel_type::Type{<:AbstractFloat}=T,
                           precision::Int=256, ntasks::Int=Threads.nthreads(),
                           mass_matrix::Symbol=:lumped) where T
@@ -410,31 +414,27 @@ function ElementGridArray(grids::AbstractElementGrid{T,1}...; array_type=Array,
     u = unit(first(grids))
     all(g -> unit(g) == u, grids) || throw(ArgumentError("spatial axes must use the same units"))
     d = [array_type(get_derivative_matrix(g)) for g in grids]
-    w = build_weight_tensor([array_type(get_weight(g)) for g in grids]...)
+    axis_weights = map(g -> array_type(get_weight(g)),grids)
+    w = build_weight_tensor(axis_weights...)
     r = [array_type(g) for g in grids]
-    quadrature = native_auxiliary(tgrid, u)
+    quadrature = native_auxiliary(isnothing(tgrid) ? default_auxiliary_grid(T, u) : tgrid, u)
+    tail_correction && isnothing(quadrature.bounds) &&
+        throw(ArgumentError("tail correction requires an auxiliary cutoff"))
     cache = IdDict()
     tensors = map(grids) do g
         get!(cache, g) do
             build_kernel_tensor_1d(g, quadrature; precision, return_type=kernel_type, ntasks)
         end
     end
-    factors = if mass_matrix === :exact && any(g -> g isa ElementGridVectorLobatto, grids)
-        mass_cache = IdDict()
-        map(grids) do g
-            get!(mass_cache,g) do
-                mass_factor(g)
-            end
-        end
-    else
-        nothing
-    end
+    exact_mass = cached_axes(axis_mass_matrix, grids)
+    factors = mass_matrix === :exact ? cached_axes(mass_factor, grids, exact_mass) : nothing
+    stiffness = cached_axes(axis_stiffness, grids)
     bounds = isnothing(quadrature.bounds) ? nothing : copy(quadrature.bounds)
     counts = isnothing(quadrature.counts) ? nothing : copy(quadrature.counts)
     return ElementGridArray{T,eltype(r),eltype(d),length(grids),typeof(first(tensors)),
-                            typeof(w),typeof(factors),typeof(bounds)}(
-        collect(AbstractElementGrid{T,1},grids), d, r, w, tensors,
-        mass_matrix, factors, precision, bounds, counts)
+                            typeof(w),typeof(factors),typeof(bounds),typeof(exact_mass),typeof(stiffness)}(
+        collect(AbstractElementGrid{T,1},grids), d, r, w, axis_weights, tensors,
+        mass_matrix, factors, exact_mass, stiffness, tail_correction, precision, bounds, counts)
 end
 
 # functions needed to build weight
@@ -498,7 +498,7 @@ end
 
 get_elementgrid(ega::ElementGridArray, i::Integer) = ega.elements[i]
 get_derivative_matrix(ega::ElementGridArray, i::Integer) = ega.derivatives[i]
-get_weight(ega::ElementGridArray, i::Integer) = get_weight( get_elementgrid(ega,i) )
+get_weight(ega::ElementGridArray, i::Integer) = ega.axis_weights[i]
 get_weight(ega::ElementGridArray) = ega.weights
 
 element_bounds(ega::ElementGridArray, i::Integer) = element_bounds(ega.elements[i])

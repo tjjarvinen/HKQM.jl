@@ -40,6 +40,24 @@ end
 get_elementgrid(qs::QuantumState) = qs.elementgrid
 
 
+function compatible_grid(a::ElementGridArray, b::ElementGridArray)
+    a === b && return true
+    return size(a) == size(b) && unit(a) == unit(b) && a.mass_matrix === b.mass_matrix &&
+        all(zip(a.elements, b.elements)) do (x,y)
+            typeof(x) === typeof(y) && length(x.elements) == length(y.elements) &&
+                all(zip(x.elements,y.elements)) do (e,f)
+                    length(e) == length(f) && element_bounds(e) == element_bounds(f)
+                end
+        end
+end
+
+compatible_grid(a, b) = a === b
+
+function check_grid(a, b)
+    compatible_grid(a,b) || throw(ArgumentError("incompatible state or operator grids"))
+    return nothing
+end
+
 ## Operations
 
 Base.:(*)(a::Number, qs::QuantumState) = QuantumState(get_elementgrid(qs), ustrip(a).*qs.psi, unit(qs)*unit(a))
@@ -61,12 +79,14 @@ function Base.map!(f, qs::QuantumState; output_unit=unit(qs))
 end
 
 function Base.map!(f, qs1::QuantumState, qs2::QuantumState; output_unit=unit(qs1))
+    check_grid(get_elementgrid(qs1), get_elementgrid(qs2))
     map!(f, qs1.psi, qs2.psi)
     qs1.unit = output_unit
     return qs1
 end
 
 function Base.map(f, qs1::QuantumState, qs2::QuantumState; output_unit=unit(qs1))
+    check_grid(get_elementgrid(qs1), get_elementgrid(qs2))
     return QuantumState(get_elementgrid(qs1), f.(qs1.psi, qs2.psi), output_unit)
 end
 
@@ -86,7 +106,7 @@ function Base.:(+)(
     qs1::QuantumState{TA1, T1, N}, 
     qs2::QuantumState{TA2, T2, N}
 ) where{TA1, T1, TA2, T2, N}
-    @assert size(qs1) == size(qs2)
+    check_grid(get_elementgrid(qs1), get_elementgrid(qs2))
     @assert dimension(qs1) == dimension(qs2)
     T = promote_type(T1, T2)
     conv = ustrip(unit(qs1), one(T)*unit(qs2))
@@ -99,7 +119,7 @@ function Base.:(-)(
     qs1::QuantumState{TA1, T1, N}, 
     qs2::QuantumState{TA2, T2, N}
 ) where{TA1, T1, TA2, T2, N}
-    @assert size(qs1) == size(qs2)
+    check_grid(get_elementgrid(qs1), get_elementgrid(qs2))
     @assert dimension(qs1) == dimension(qs2)
     T = promote_type(T1, T2)
     conv = -ustrip(unit(qs1), one(T)*unit(qs2))
@@ -111,28 +131,35 @@ end
 
 
 function ketbra(qs1::QuantumState{TA1, T1, N}, qs2::QuantumState{TA2, T2, N}) where{TA1, T1, TA2, T2, N}
-    @assert size(qs1) == size(qs2)
+    check_grid(get_elementgrid(qs1), get_elementgrid(qs2))
     _f(x,y) = conj(x) * y
     _f.(qs1.psi, qs2.psi)
 end
 
 
-function braket(qs1, qs2)
-    @assert size(qs1) == size(qs2)
-    s = integrate(get_elementgrid(qs1), ketbra(qs1, qs2))
-    return s * unit(qs1)*unit(qs2)
+"""
+    braket(left::QuantumState, right::QuantumState)
+
+Inner product in the active grid metric. The integration measure is expressed
+numerically in native coordinate volume, following the QuantumState convention.
+"""
+function braket(left::QuantumState, right::QuantumState)
+    grid = get_elementgrid(left)
+    check_grid(grid,get_elementgrid(right))
+    value = grid isa ElementGridArray ? metric_dot(grid,left.psi,right.psi) :
+            integrate(grid,ketbra(left,right))
+    return value * unit(left)*unit(right)
 end
 
+LinearAlgebra.norm(qs::QuantumState) = sqrt(real(braket(qs,qs)))
 
 function normalize!(qs::QuantumState)
-    N² = braket(qs, qs) |> ustrip
-    if real(N²) > 1e-10
-        map!( qs ) do x
-            x/√N²
-        end
-    else
-        throw( DivideError() )
-    end
+    norm_value = sqrt(real(ustrip(braket(qs,qs))))
+    isfinite(norm_value) && norm_value > 0 || throw(ArgumentError("state has invalid norm"))
+    qs.psi ./= norm_value
     qs.unit = NoUnits
     return qs
 end
+
+LinearAlgebra.normalize(qs::QuantumState) =
+    normalize!(QuantumState(get_elementgrid(qs),float.(qs.psi),unit(qs)))

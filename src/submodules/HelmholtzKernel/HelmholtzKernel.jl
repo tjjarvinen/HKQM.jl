@@ -19,6 +19,7 @@ export apply_helmholtz!
 export apply_poisson!
 export apply_transformation
 export convert_variable_type
+export default_auxiliary_grid
 export default_transformation_tensor
 export derivative_x
 export derivative_x!

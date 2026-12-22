@@ -14,8 +14,8 @@ this load to nodal coefficients, or use the allocating `apply_poisson` and
 `mass_matrix=:exact` caches the three one-dimensional mass factorizations for
 Lobatto axes and also accepts `mass_matrix=:lumped` at application time.
 Both projection modes use the quadrature diagonal for Legendre axes. The
-default remains `:lumped`. Grid quadrature and the existing scalar products
-continue to use the grid weights.
+default remains `:lumped`. Quantum-state brackets use the selected mass
+metric and scalar field integrals use the quadrature weights.
 
 ## Grid and quadrature
 
@@ -47,16 +47,28 @@ apply_poisson!(load, f, grid.Ttensor...)
 project_load!(load, grid)
 ```
 
-The default auxiliary grid uses 32 Legendre points in each of `[0,20]`,
-`[20,100]` and `[100,800]` in native inverse length. `AuxiliaryGrid` accepts
-a count per interval, a common count, or explicit arrays of increasing nodes
-and positive weights. An existing one-dimensional quadrature grid with
-`get_weight` is accepted as `tgrid`. The last interval bound is the cutoff
-for a composite rule. Unitful nodes, weights and bounds are converted to the
-inverse of the spatial unit. Stripped nodes and weights must already be in
-that unit. Raw applications also take stripped ``k``. The nodal Helmholtz method
-accepts a Unitful inverse length as well. If the physical coordinates are
-rescaled, rescale ``t``, its weights, its cutoff and ``k`` together.
+The default uses the segmented 124-point rule shown above, with bounds in
+inverse bohr for physical grids and in native inverse length for dimensionless
+grids. Pass `default_auxiliary_grid(Float64; rule=:historical)` as `tgrid` to
+reproduce the former 32-point rules on `[0,20]`, `[20,100]` and `[100,800]`
+in native inverse length. `AuxiliaryGrid` accepts a common count, separate
+counts by interval, or explicit arrays of increasing nodes and positive
+weights. A one-dimensional quadrature grid with `get_weight` also works.
+Unitful nodes, weights and bounds are converted to native inverse length.
+Stripped values already use native inverse length. The nodal Helmholtz method
+accepts a Unitful inverse length as well.
+
+Set `tail_correction=true` on a grid or a nodal application for the leading
+large-t term. The array overloads `apply_poisson!(load, f, grid)` and
+`apply_helmholtz!(load, f, grid, k)` read the same setting, whereas the
+overloads taking three axis tensors integrate the stored quadrature. A
+corrected load adds π/T² times the **exact** mass action at cutoff T.
+Project the result once. For exact mass the nodal correction is π/T² times
+the source, and lumped Lobatto applies the lumped inverse to the corrected
+load. Use the correction with sufficiently large T relative to k and the
+source and element scales. Smooth interior sources are its intended case.
+Sources near a boundary or with limited regularity can have larger
+remaining errors. An explicit rule requires cutoff metadata to enable it.
 
 Kernels are independent of ``k``. Helmholtz multiplies each auxiliary weight
 by ``\exp[-k^2/(4t^2)]``. At ``k=0`` the multiplier is one. An explicit node at
@@ -80,9 +92,8 @@ the Schrödinger update to the positive Yukawa kernel.
 per native coordinate volume. Their charge unit is stored on the
 `ScalarOperator`. Dimensionless charge units denote elementary charges.
 The returned operator expresses the potential energy of a positive elementary
-test charge in hartrees. Its sign follows the input density. The retained
-`correction` keyword has no effect on Galerkin integration. A longer auxiliary
-rule handles the large-``t`` contribution.
+test charge in hartrees. Its sign follows the input density. Use `tail_correction` for the optional leading term. The historical
+`correction` keyword remains accepted for compatibility.
 
 `precision` selects the baseline BigFloat construction precision in bits.
 Local pair coordinates and guard bits control cancellation in the primitive
@@ -153,6 +164,5 @@ Finite box, spatial interpolation, projection, auxiliary integration and
 roundoff all contribute. The [Milestone 1 study](milestone1-results.md)
 reports their measured effects on smooth Gaussian exercises.
 
-The Green's function infrastructure exercises both equations on these
-benchmarks. General bound-state and molecular HF validation are later
-milestones. The legacy six-dimensional implementation remains available.
+Use [the bound-state guide](bound-states.md) for the Lobatto stiffness and
+Schrödinger solver. The legacy six-dimensional implementation remains available.

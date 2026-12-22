@@ -1,0 +1,7 @@
+case,component,median_s,allocated_bytes
+smooth,potential,0.000990024,1104.0
+smooth,kinetic,0.000391171,377368.0
+smooth,green_raw,0.002540581,274448.0
+smooth,projection,0.000253971,250928.0
+smooth,orthogonalize,0.000307572,881944.0
+smooth,potential_setup,0.006724878,223800

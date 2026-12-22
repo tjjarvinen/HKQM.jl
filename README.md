@@ -5,24 +5,26 @@
 | [![][docs-dev-img]][docs-dev-url] | [![][CI-img]][CI-url] [![][codecov-img]][codecov-url] |
 
 
-The new backend (HelmholtzKernel & QuantumSystem submodules) is mostly ready to use. But Helmholtz and Poisson equation Greens functions are not tuned yet. Thus any use of them will give wrong results. The plan is to alter the integration of Greens fuctions to improve all around accuracy. But this is work in progress.
+HKQM solves isolated quantum-mechanical problems on Cartesian spectral
+element grids. The `HKQM.HelmholtzKernel` submodule provides positive
+Coulomb and Yukawa Galerkin operators with configurable auxiliary integration
+and exact or lumped projection. The `HKQM.QuantumSystem` submodule provides
+a CPU block Schrödinger solver for fixed Hermitian Hamiltonians on Lobatto
+grids. It accepts trial states for the desired bound subspace and reports
+Ritz energies, residuals and convergence status.
 
-This package is under development and not all of the functionality is ready.
-You are free to try it though.
+See the [bound-state guide](docs/src/bound-states.md) for examples and the
+[Milestone 2 report](docs/src/milestone2-results.md) for fixed-grid accuracy
+and convergence measurements. The solver targets localized, decaying states.
+Accuracy depends on the basis, finite box, potential quadrature and initial
+subspace. Molecular HF, DFT, magnetic response and GPU execution remain
+development areas. The existing top-level APIs are retained for legacy workflows.
 
-The name is a working name and will change for the final program.
-
-## What is it?
-
-This is an electronic structure code on isolated molecules.
-It uses new method to solve scf-equations (Helmholtz equation Greens function) and Kohn-Sham equations.
-
-The program is designed so that it will have massive parallelization on GPUs,
-while still being more simple than standard Gaussian orbital based methods.
+## Background
 
 The code is based on earlier Fortran code [DAGE](https://github.com/dagesundholm/DAGE) described in [chem.phys. 146, 084102 (2017)](http://dx.doi.org/10.1063/1.4976557).
 
-This Julia based next generation implementation includes upgrades for accuracy, advanced functionality like automatic differentiation and general operator manipulations, while also being significantly faster and able to run on GPUs from multiple vendors.
+The Julia implementation supports operator algebra and forward-mode differentiation of numerical operator actions.
 
 ## Development Plan
 
@@ -34,39 +36,12 @@ Later on we will add support for all electron calculations with [Bubbles](http:/
 
 ## How Does it Work
 
-The main idea here is to transform 3D Coulomb Integral to four one dimensional
-integrals and thus massively reduce the computational time. This allows solving
-Poisson equation. Helmholtz equation can then be solved using Greens function
-the same way as Poisson equation, by only adding an extra constant term.
-
-From the 4 one dimensional integrals 3 can be calculated as a tensor contraction
-that parallelizes well on GPUs. The final integral can be parallelized over different GPUs. This should result in a program that can parallelize over tens of GPUs, for large systems.
-
-THe main method also means that differential equation is solved as integral equation.
-Thus the basis set is chosen to give the best accuracy for general numerical
-integrals, which means Gauss-Legendre polynomials. The system is also divided to
-elements in order to reduce the maximum order of Gauss-Legendre polynomials.
-
-## Highlighted Features (when complete)
-
-- Solve Poisson equation (3D) - ready
-- Solve Helmholtz equation (3D) - ready
-- Solve Schrödinger equation with Helmholtz kernel Greens function - (1 particle) ready
-- General Hartree-Fock calculation (including electronic structure) - ready
-- Parallelization on CPUs across different nodes - ready
-- GPU calculations - Nvidia, AMD, Intel and Apple GPUs work
-- Solve electronic structure with DFT - (needs KS Hamiltonian implementation and XC functionals that work with GPU, but CPU should work with libxc)
-- Calculate magnetic field effects on electronic structure - (HF) ready
-- Full automatic differentiation support - (forward mode working with TensorOperations backend, reverse needs special pullbacks for tensor contractions)
-
-## Note
-
-Not yet ready for general use. There is an issue with
-integral accuracy. Meaning that Helmholtz equation
-accuracy is about 1E-4, which is not enough for solving
-Schrödinger equation. There is a fix on this incoming.
-
-
+The Coulomb and Yukawa kernels are represented by a one-dimensional
+auxiliary integral of separable Gaussians. Precomputed Galerkin factors turn
+each Gaussian term into three axis contractions. Lobatto elements share
+endpoint coefficients and supply the continuous basis used by the
+Schrödinger solver. Legendre elements remain available for Green's function
+integration and independent numerical comparisons.
 
 [CI-img]: https://github.com/tjjarvinen/HKQM.jl/workflows/CI/badge.svg
 [CI-url]: https://github.com/tjjarvinen/HKQM.jl/actions?query=workflow%3ACI

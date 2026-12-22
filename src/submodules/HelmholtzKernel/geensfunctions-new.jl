@@ -21,6 +21,12 @@ struct AuxiliaryGrid{T}
             throw(ArgumentError("auxiliary nodes must be strictly increasing"))
         all(w -> isfinite(w) && w > zero(w), weights) ||
             throw(ArgumentError("auxiliary weights must be finite and positive"))
+        if !isnothing(bounds)
+            length(bounds) >= 2 && all(isfinite,bounds) && all(x -> x > zero(x),diff(bounds)) &&
+                first(bounds) >= zero(first(bounds)) && first(bounds) <= first(nodes) &&
+                last(bounds) >= last(nodes) ||
+                throw(ArgumentError("auxiliary bounds must be increasing and contain the nodes"))
+        end
         T = promote_type(eltype(nodes), eltype(weights))
         new{T}(collect(T,nodes),collect(T,weights),
                isnothing(bounds) ? nothing : collect(T,bounds),
@@ -42,13 +48,31 @@ function AuxiliaryGrid(::Type{T}, bounds, counts) where {T<:AbstractFloat}
                          bounds=b .* u,counts=ns)
 end
 
+"""
+    default_auxiliary_grid(T, length_unit=NoUnits; rule=:segmented)
+
+The segmented 124-point rule is defined in inverse bohr for physical grids.
+For dimensionless coordinates the same numerical bounds are used in native
+inverse length. `:historical` reproduces the former native-coordinate rule.
+"""
+function default_auxiliary_grid(::Type{T}, length_unit=NoUnits; rule=:segmented) where T
+    rule === :historical && return AuxiliaryGrid(T, (0,20,100,800), 32)
+    rule === :segmented || throw(ArgumentError("unknown auxiliary rule $rule"))
+    u = length_unit == NoUnits ? NoUnits : u"bohr^-1"
+    bounds = (0, 0.125, 0.5, 2, 8, 32, 128, 512, 2048, 8192)
+    counts = (20, 18, 18, 16, 12, 10, 10, 10, 10)
+    return AuxiliaryGrid(T, T.(bounds) .* u, counts)
+end
+
 native_auxiliary(q, u) =
     native_auxiliary(AuxiliaryGrid(collect(q) .* unit(q), get_weight(q) .* unit(q)), u)
 
 function native_auxiliary(q::AuxiliaryGrid, u)
     unit(first(q.nodes)) == NoUnits && unit(first(q.weights)) == NoUnits && return q
-    bounds = isnothing(q.bounds) ? nothing : ustrip.(u^-1,q.bounds)
-    return AuxiliaryGrid(ustrip.(u^-1,q.nodes),ustrip.(u^-1,q.weights);bounds,counts=q.counts)
+    T = typeof(ustrip(first(q.nodes)))
+    convert_native(x) = T(ustrip(u^-1, x))
+    bounds = isnothing(q.bounds) ? nothing : convert_native.(q.bounds)
+    return AuxiliaryGrid(convert_native.(q.nodes),convert_native.(q.weights);bounds,counts=q.counts)
 end
 
 """
@@ -96,7 +120,7 @@ function build_kernel_tensor_1d(grid::ElementGridVector1D, tgrid;
     return KernelTensor1D(q.nodes,q.weights,coefficients)
 end
 
-mass_factor(grid::ElementGridVectorLegendre) = get_weight(grid)
+axis_mass_matrix(grid::ElementGridVectorLegendre) = Diagonal(get_weight(grid))
 
 function axis_mass_matrix(grid::ElementGridVectorLobatto{T}) where T
     M = zeros(T,length(grid),length(grid))
@@ -110,7 +134,80 @@ function axis_mass_matrix(grid::ElementGridVectorLobatto{T}) where T
     return Symmetric(M)
 end
 
-mass_factor(grid::ElementGridVectorLobatto) = cholesky(axis_mass_matrix(grid))
+mass_factor(::ElementGridVectorLegendre, mass) = mass.diag
+mass_factor(::ElementGridVectorLobatto, mass) = cholesky(mass)
+
+function cached_axes(f, grids, args...)
+    cache = IdDict()
+    return map(grids, args...) do grid, extra...
+        get!(cache, grid) do
+            f(grid, extra...)
+        end
+    end
+end
+
+axis_stiffness(::ElementGridVectorLegendre) = nothing
+
+function axis_stiffness(grid::ElementGridVectorLobatto{T}) where T
+    S = zeros(T, length(grid), length(grid))
+    for (element, inds) in zip(grid.elements, element_ranges(grid))
+        D = get_derivative_matrix(element)
+        @views S[inds,inds] .+= transpose(D) * (get_weight(element) .* D)
+    end
+    return Symmetric(S)
+end
+
+# The same contraction layout serves square global axes and rectangular local
+# interpolation maps. Scratch shapes follow the z, y, x order of contraction.
+function contract_z!(out, src, matrix)
+    mul!(reshape(out, :, size(out,3)), reshape(src, :, size(src,3)), transpose(matrix))
+    return out
+end
+
+function contract_y!(out, src, matrix)
+    for z in axes(out,3)
+        @views mul!(out[:,:,z], src[:,:,z], transpose(matrix))
+    end
+    return out
+end
+
+function contract_x!(out, src, matrix, alpha=true, beta=false)
+    mul!(reshape(out,size(out,1),:), matrix, reshape(src,size(src,1),:), alpha, beta)
+    return out
+end
+
+function contract_add!(out, src, matrices, scratch, alpha, beta)
+    tmp_z, tmp_y = scratch
+    contract_z!(tmp_z, src, matrices[3])
+    contract_y!(tmp_y, tmp_z, matrices[2])
+    return contract_x!(out, tmp_y, matrices[1], alpha, beta)
+end
+
+tensor_scratch(src, T) = (similar(src,T), similar(src,T))
+
+uses_diagonal_mass(grid) = grid.mass_matrix === :lumped ||
+    all(axis -> axis isa ElementGridVectorLegendre, grid.elements)
+
+function metric_action!(out, grid, src, scratch)
+    if uses_diagonal_mass(grid)
+        out .= grid.weights .* src
+    else
+        contract_add!(out, src, grid.exact_mass, scratch, true, false)
+    end
+    return out
+end
+
+function metric_dot(grid, left, right, out=nothing, scratch=nothing)
+    if uses_diagonal_mass(grid)
+        w = grid.weights
+        return mapreduce(i -> @inbounds(conj(left[i])*w[i]*right[i]), +,
+                         eachindex(left,w,right))
+    end
+    T = promote_type(eltype(right), eltype(grid.weights))
+    isnothing(out) && (out = similar(right,T))
+    isnothing(scratch) && (scratch = tensor_scratch(right,T))
+    return dot(left, metric_action!(out,grid,right,scratch))
+end
 
 function kernel_calculation_type(src, kernels, k)
     T = promote_type(eltype(src), map(K -> eltype(K.Tmat),kernels)...,
@@ -127,7 +224,7 @@ function axis_matrices(kernels, i)
     return map(K -> view(K.Tmat,:,:,i), kernels)
 end
 
-function apply_kernel!(out::AbstractArray{<:Number,3}, src::AbstractArray{<:Number,3}, kernels, k)
+function apply_kernel!(out::AbstractArray{<:Number,3}, src::AbstractArray{<:Number,3}, kernels, k; scratch=nothing)
     Tx, Ty, Tz = kernels
     all(K -> K.nodes == Tx.nodes && K.weights == Tx.weights, kernels) ||
         throw(ArgumentError("all axes must use identical auxiliary nodes and weights"))
@@ -141,11 +238,12 @@ function apply_kernel!(out::AbstractArray{<:Number,3}, src::AbstractArray{<:Numb
     check_destination(out,T)
 
     f = Base.mightalias(out,src) ? copy(src) : src
-    load = eltype(out) === T ? out : similar(out,T)
+    load = out
     nx,ny,nz = input_size
     ox,oy,oz = output_size
-    tmp_z = similar(src,T,nx,ny,oz)
-    tmp_y = similar(src,T,nx,oy,oz)
+    if isnothing(scratch)
+        scratch = (similar(src,T,nx,ny,oz), similar(src,T,nx,oy,oz))
+    end
     fill!(load,zero(T))
     R = typeof(real(zero(T)))
     prefactor = R(2)/sqrt(R(pi))
@@ -154,14 +252,8 @@ function apply_kernel!(out::AbstractArray{<:Number,3}, src::AbstractArray{<:Numb
         if !isnothing(k)
             w *= iszero(t) ? (iszero(k) ? one(k) : zero(k)) : exp(-abs2((k/t)/2))
         end
-        Kx,Ky,Kz = axis_matrices(kernels,i)
-        mul!(reshape(tmp_z,nx*ny,oz), reshape(f,nx*ny,nz), transpose(Kz))
-        for z in 1:oz
-            @views mul!(tmp_y[:,:,z], tmp_z[:,:,z], transpose(Ky))
-        end
-        mul!(reshape(load,ox,oy*oz), Kx, reshape(tmp_y,nx,oy*oz), prefactor*w, one(T))
+        contract_add!(load, f, axis_matrices(kernels,i), scratch, prefactor*w, one(T))
     end
-    out === load || copyto!(out,load)
     return out
 end
 
@@ -180,18 +272,25 @@ An explicit zero auxiliary node has weight multiplier one at k=0 and zero at k>0
 """
 apply_helmholtz!(out,src,Tx,Ty,Tz,k) = apply_kernel!(out,src,(Tx,Ty,Tz),k)
 
-function solve_mass_axis!(load, axis, weights::AbstractVector)
+function solve_mass_axis!(load, axis, weights::AbstractVector, scratch=nothing)
     shape = ntuple(i -> i == axis ? length(weights) : 1, ndims(load))
     load ./= reshape(weights, shape)
     return load
 end
 
-function solve_mass_axis!(load, axis, factor)
+function solve_mass_axis!(load, axis, factor, scratch=nothing)
     order = (axis, filter(!=(axis), (1,2,3))...)
-    permuted = axis == 1 ? load : permutedims(load,order)
+    permuted = if axis == 1
+        load
+    elseif isnothing(scratch)
+        permutedims(load,order)
+    else
+        permutedims!(reshape(scratch, map(i -> size(load,i), order)),load,order)
+    end
     rhs = reshape(permuted,size(load,axis),:)
-    ldiv!(factor.L,rhs)
-    ldiv!(factor.U,rhs)
+    U = factor.U
+    ldiv!(adjoint(U),rhs)
+    ldiv!(U,rhs)
     axis == 1 || permutedims!(load,permuted,invperm(order))
     return load
 end
@@ -202,7 +301,7 @@ end
 Replace a Galerkin load with nodal coefficients. Exact Lobatto projection uses
 the cached factorization built by an `ElementGridArray` with `mass_matrix=:exact`.
 """
-function project_load!(load,grid::ElementGridArray; mass_matrix=grid.mass_matrix)
+function project_load!(load,grid::ElementGridArray; mass_matrix=grid.mass_matrix, scratch=nothing)
     size(load) == size(grid) || throw(DimensionMismatch("load must match grid shape"))
     check_destination(load,promote_type(eltype(load),eltype(grid.weights)))
     if mass_matrix === :lumped || (mass_matrix === :exact &&
@@ -210,7 +309,7 @@ function project_load!(load,grid::ElementGridArray; mass_matrix=grid.mass_matrix
         load ./= grid.weights
     elseif mass_matrix === :exact && grid.mass_factors !== nothing
         for axis in 1:3
-            solve_mass_axis!(load,axis,grid.mass_factors[axis])
+            solve_mass_axis!(load,axis,grid.mass_factors[axis],scratch)
         end
     else
         throw(ArgumentError("exact projection requires cached mass factors and mass_matrix=:exact"))
@@ -218,28 +317,79 @@ function project_load!(load,grid::ElementGridArray; mass_matrix=grid.mass_matrix
     return load
 end
 
-function apply_nodal(grid::ElementGridArray{T,<:Any,<:Any,3},src,k,mass_matrix) where T
-    R = promote_type(T,kernel_calculation_type(src,grid.Ttensor,k))
-    out = similar(src,R,size(grid))
-    apply_kernel!(out,src,grid.Ttensor,k)
-    return project_load!(out,grid; mass_matrix)
+function tail_factor(grid, tail_correction, ::Type{T}) where T
+    tail_correction || return zero(T)
+    isnothing(grid.auxiliary_bounds) &&
+        throw(ArgumentError("tail correction requires an auxiliary cutoff"))
+    return T(pi) / T(last(grid.auxiliary_bounds))^2
+end
+
+function green_load!(out, grid, src, k, scratch, tail)
+    Base.mightalias(out,src) &&
+        throw(ArgumentError("grid Green application requires distinct source and destination"))
+    apply_kernel!(out,src,grid.Ttensor,k; scratch)
+    if !iszero(tail)
+        contract_add!(out,src,grid.exact_mass,scratch,tail,true)
+    end
+    return out
+end
+
+function native_wavenumber(grid, k)
+    k isa Unitful.AbstractQuantity || return k
+    return typeof(float(ustrip(k)))(ustrip(unit(grid)^-1,k))
+end
+
+function grid_green_load!(out, grid, src, k, tail_correction)
+    T = promote_type(kernel_calculation_type(src,grid.Ttensor,k), eltype(grid.weights))
+    check_destination(out,T)
+    return green_load!(out, grid, src, k, tensor_scratch(src,T),
+                       tail_factor(grid,tail_correction,typeof(real(zero(T)))))
 end
 
 """
-    apply_poisson(grid, source; mass_matrix=grid.mass_matrix)
+    apply_poisson!(out, source, grid; tail_correction=grid.tail_correction)
+    apply_helmholtz!(out, source, grid, k; tail_correction=grid.tail_correction)
+
+Write a raw Galerkin load, optionally including the leading large-t correction
+using the exact mass. Source and destination must be distinct.
+"""
+apply_poisson!(out,src,grid::ElementGridArray; tail_correction=grid.tail_correction) =
+    grid_green_load!(out,grid,src,nothing,tail_correction)
+
+apply_helmholtz!(out,src,grid::ElementGridArray,k; tail_correction=grid.tail_correction) =
+    grid_green_load!(out,grid,src,native_wavenumber(grid,k),tail_correction)
+
+function apply_nodal(grid::ElementGridArray{T,<:Any,<:Any,3},src,k,mass_matrix,
+                     tail_correction) where T
+    R = promote_type(T,kernel_calculation_type(src,grid.Ttensor,k))
+    out = similar(src,R,size(grid))
+    scratch = tensor_scratch(src,R)
+    tail = tail_factor(grid,tail_correction,typeof(real(zero(R))))
+    # In the exact metric the projected leading term is diagonal.
+    diagonal_tail = mass_matrix === :exact || all(g -> g isa ElementGridVectorLegendre,grid.elements)
+    green_load!(out,grid,src,k,scratch,diagonal_tail ? zero(tail) : tail)
+    project_load!(out,grid; mass_matrix, scratch=first(scratch))
+    if diagonal_tail && !iszero(tail)
+        out .+= tail .* src
+    end
+    return out
+end
+
+"""
+    apply_poisson(grid, source; mass_matrix=grid.mass_matrix, tail_correction=grid.tail_correction)
 
 Apply the positive Coulomb kernel and return nodal values. Output units are
 source units times the square of the native length unit.
 """
-apply_poisson(grid,src; mass_matrix=grid.mass_matrix) = apply_nodal(grid,src,nothing,mass_matrix)
+apply_poisson(grid,src; mass_matrix=grid.mass_matrix, tail_correction=grid.tail_correction) =
+    apply_nodal(grid,src,nothing,mass_matrix,tail_correction)
 
 """
-    apply_helmholtz(grid, source, k; mass_matrix=grid.mass_matrix)
+    apply_helmholtz(grid, source, k; mass_matrix=grid.mass_matrix, tail_correction=grid.tail_correction)
 
 Apply the positive Yukawa kernel and return nodal values. Supply `k` in native
 inverse length, or as a Unitful inverse length.
 """
-function apply_helmholtz(grid,src,k; mass_matrix=grid.mass_matrix)
-    k_native = k isa Unitful.AbstractQuantity ? ustrip(unit(grid)^-1,k) : k
-    return apply_nodal(grid,src,k_native,mass_matrix)
+function apply_helmholtz(grid,src,k; mass_matrix=grid.mass_matrix, tail_correction=grid.tail_correction)
+    return apply_nodal(grid,src,native_wavenumber(grid,k),mass_matrix,tail_correction)
 end

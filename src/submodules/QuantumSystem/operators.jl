@@ -83,6 +83,7 @@ struct ScalarOperator{TA, T, D} <: GridFixedOperator{1} where{TA<:AbstractArray{
     vals::TA
     unit::Unitful.FreeUnits
     function ScalarOperator(ega::AbstractElementGrid{<:Any, D}, vals::AbstractArray{T, D}; unit=NoUnits) where {T,D}
+        size(ega) == size(vals) || throw(DimensionMismatch("field must match the operator grid"))
         new{typeof(vals), eltype(vals), D}(ega, vals, unit)
     end
 end
@@ -102,7 +103,7 @@ function convert_array_type(T, so::ScalarOperator)
 end
 
 function (so::ScalarOperator{<:Any,<:Any,D})(qs::QuantumState{<:Any,<:Any,D}) where D
-    @assert size(so) == size(qs)
+    check_grid(get_elementgrid(so), get_elementgrid(qs))
     return QuantumState(get_elementgrid(so), so.vals.*qs.psi, unit(so)*unit(qs))
 end
 
@@ -123,7 +124,7 @@ function Base.map(
     so2::ScalarOperator{<:Any, <:Any, D}; 
     output_unit=unit(so1)
 ) where D
-    @assert size(so1) == size(so2)
+    check_grid(get_elementgrid(so1), get_elementgrid(so2))
     return ScalarOperator(
         get_elementgrid(so1),
         f.(so1.vals, so2.vals);
@@ -136,7 +137,7 @@ function Base.:(+)(
     so1::ScalarOperator{<:Any, T1, D}, 
     so2::ScalarOperator{<:Any, T2, D}
 ) where {T1, T2, D}
-    @assert size(so1) == size(so2)
+    check_grid(get_elementgrid(so1), get_elementgrid(so2))
     @assert dimension(so1) == dimension(so2)
     T = promote_type(T1, T2)
     conv = ustrip(unit(so1), one(T)*unit(so2))
@@ -149,7 +150,7 @@ function Base.:(-)(
     so1::ScalarOperator{<:Any, T1, D}, 
     so2::ScalarOperator{<:Any, T2, D}
 ) where {T1, T2, D}
-    @assert size(so1) == size(so2)
+    check_grid(get_elementgrid(so1), get_elementgrid(so2))
     @assert dimension(so1) == dimension(so2)
     T = promote_type(T1, T2)
     conv = -ustrip(unit(so1), one(T)*unit(so2))
@@ -402,11 +403,7 @@ struct ConstantTimesOperator{TO,T,N} <: AbstractOperator{N}
     op::TO
     a::T
     function ConstantTimesOperator(op::AbstractOperator{N}, a=1) where N
-        if ustrip(imag(a)) ≈ 0
-            new{typeof(op),typeof(real(a)), N}(op, real(a))
-        else
-            new{typeof(op),typeof(a), N}(op, a)
-        end
+        new{typeof(op),typeof(a),N}(op,a)
     end
 end
 
@@ -493,7 +490,7 @@ Unitful.dimension(op::OperatorProduct) = dimension(op.op1) * dimension(op.op2)
 ## Hamiltonians
 
 
-Unitful.dimension(AbstractHamiltonOperator) = dimension(u"J")
+Unitful.dimension(::AbstractHamiltonOperator) = dimension(u"J")
 
 
 struct HamiltonOperatorFreeParticle{T, TU} <: AbstractHamiltonOperator
@@ -503,15 +500,22 @@ struct HamiltonOperatorFreeParticle{T, TU} <: AbstractHamiltonOperator
     function HamiltonOperatorFreeParticle(; m=1u"me_au", output_unit=u"hartree")
         @assert dimension(m) == dimension(u"kg")
         @assert dimension(output_unit) == dimension(u"J")
+        isfinite(m) && m > zero(m) || throw(ArgumentError("particle mass must be finite and positive"))
         new{typeof(m), typeof(output_unit)}(LaplaceOperator(), m, output_unit)
     end
 end
 
 Unitful.unit(H::HamiltonOperatorFreeParticle) = H.output_unit
 
+kinetic_coefficient(H::HamiltonOperatorFreeParticle) = (1u"ħ_au")^2 / (2H.m)
+
 function (H::HamiltonOperatorFreeParticle)(qs::QuantumState)
-    a = u"ħ_au"^2/(-2H.m)
-    return a * (H.∇²*qs) |> unit(H)
+    grid = get_elementgrid(qs)
+    require_lobatto(grid)
+    R = float(promote_type(eltype(qs.psi),eltype(grid.weights)))
+    out, scratch = similar(qs.psi,R), tensor_scratch(qs.psi,R)
+    kinetic_action!(out,H,grid,qs.psi,scratch,unit(H))
+    return QuantumState(grid,out,unit(qs)*unit(H))
 end
 
 
@@ -530,7 +534,23 @@ end
 Unitful.unit(H::HamiltonOperator) = unit(H.T)
 
 
-(H::HamiltonOperator)(qs::QuantumState) = H.T*qs + H.V*qs
+potential_operator(V::AbstractOperator{1}) = V
+potential_operator(V::ScalarOperator) = LocalPotential(V)
+
+(H::HamiltonOperator)(qs::QuantumState) = H.T*qs + potential_operator(H.V)*qs
+
+Base.adjoint(op::HamiltonOperatorFreeParticle) = op
+Base.adjoint(op::HamiltonOperator) = adjoint(op.T) + adjoint(potential_operator(op.V))
+Base.adjoint(op::ConstantTimesOperator) = conj(op.a) * adjoint(op.op)
+Base.adjoint(op::OperatorSum) = adjoint(op.op1) + adjoint(op.op2)
+Base.adjoint(op::OperatorProduct) = adjoint(op.op2) * adjoint(op.op1)
+function Base.adjoint(op::ScalarOperator)
+    grid = get_elementgrid(op)
+    if grid isa ElementGridArray && !uses_diagonal_mass(grid)
+        throw(ArgumentError("collocation adjoint is unavailable in the exact Lobatto metric; use LocalPotential for projected multiplication"))
+    end
+    return map(conj,op)
+end
 
 
 
