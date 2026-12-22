@@ -1,0 +1,44 @@
+Julia Version 1.13.5
+Commit f7631d18750 (2026-12-10 07:42 UTC)
+Build Info:
+  Official https://julialang.org release
+Platform Info:
+  OS: Linux (x86_64-linux-gnu)
+  CPU: 32 × AMD Ryzen 9 9950X 16-Core Processor
+  WORD_SIZE: 64
+  LLVM: libLLVM-20.1.8 (ORCJIT, znver5)
+  GC: Built with stock GC
+Threads: 1 default, 0 interactive, 1 GC (on 32 virtual cores)
+Environment:
+  JULIA_PKG_PRECOMPILE_AUTO = 0
+  JULIA_DEPOT_PATH = /tmp/hkqm-depot:/var/home/teemu/.julia
+  JULIA_NUM_THREADS = 1
+Julia threads = 1, BLAS threads = 1
+Arguments = ["/tmp/hkqm-m3-measure3"]
+Project HKQM v0.3.0-DEV
+Status `/tmp/hkqm-final-13/Project.toml`
+  [dce04be8] ArgCheck v2.5.0
+  [a963bdd2] AtomsBase v0.5.3
+⌅ [336ed68f] CSV v0.10.17
+  [a93c6f00] DataFrames v1.8.3
+  [8bb1440f] DelimitedFiles v1.9.1
+  [b4f34e82] Distances v0.10.12
+  [442a2c76] FastGaussQuadrature v1.3.0
+⌅ [f6369f11] ForwardDiff v0.10.39
+⌅ [a98d9a8b] Interpolations v0.15.2
+⌅ [63c18a36] KernelAbstractions v0.9.48
+  [67456a42] OhMyThreads v0.8.10
+  [7b2266bf] PeriodicTable v1.4.0
+  [c74db56a] PolynomialBases v0.4.28
+  [f27b6e38] Polynomials v4.1.6
+  [92933f4c] ProgressMeter v1.13.0
+  [1fd47b50] QuadGK v2.11.3
+  [189a3867] Reexport v1.2.2
+  [276daf66] SpecialFunctions v2.9.2
+  [90137ffa] StaticArrays v1.9.26
+  [6aa20fa7] TensorOperations v5.8.5
+  [1986cc42] Unitful v1.29.0
+  [a7773ee8] UnitfulAtomic v1.0.0
+  [8ba89e20] Distributed v1.11.0
+  [37e2e46d] LinearAlgebra v1.13.0
+Info Packages marked with ⌅ have new versions available but compatibility constraints restrict them from upgrading. To see why use `status --outdated`

@@ -1,0 +1,70 @@
+module QuantumSystem
+    using AtomsBase
+    using ArgCheck
+    using Distributed
+    using KernelAbstractions
+    import LinearAlgebra
+    import LinearAlgebra: dot, ⋅
+    using LinearAlgebra: mul!, Hermitian, eigen, svdvals, I, opnorm
+    using PolynomialBases: GaussLegendre, interpolation_matrix
+    using ..HelmholtzKernel: metric_dot, metric_action!, uses_diagonal_mass, tensor_scratch,
+        contract_x!, contract_y!, contract_z!, contract_add!, solve_mass_axis!,
+        element_ranges, kernel_calculation_type, green_load!, tail_factor, check_destination
+    import LinearAlgebra: cross, ×
+    using LinearAlgebra: diag
+    import LinearAlgebra: normalize!
+    using LinearAlgebra: normalize!
+    using Unitful
+    using UnitfulAtomic
+    import SpecialFunctions: erf
+    using SpecialFunctions: erf
+    using ..HelmholtzKernel
+
+    export AbstractOperator
+
+    export DerivativeOperator
+    export HamiltonOperator
+    export HamiltonOperatorFreeParticle
+    export HamiltonOperatorMagneticField
+    export LaplaceOperator
+    export LocalPotential, LocalPotentialWorkspace, apply_potential!, kinetic_expectation
+    export projected_product, fock_operator, hf_energy_components
+    export RHFResult, rhf, rhf_accuracy
+    export EigensolveResult, eigensolve, orthonormalize!
+    export QuantumState
+    export ScalarOperator
+    export SlaterDeterminant
+    export VectorOperator
+    
+    export braket
+    export charge_density
+    export coulomb_operator
+    export density_operator
+    export electric_potential
+    export exchange_operator
+    export fock_matrix
+    export gradient_operator
+    export helmholtz_accuracy
+    export poisson_accuracy
+    export helmholtz_equation
+    export hf_energy
+    export ketbra
+    export momentum_operator
+    export nuclear_potential_harrison_approximation
+    export normalize!
+    export particle_in_box
+    export position_operator
+    export scf
+    export vector_potential
+
+
+    include("quantum_states.jl")
+    include("operators.jl")
+    include("galerkin-operators.jl")
+    include("utils.jl")
+    include("electronic_structure.jl")
+    include("solvers.jl")
+    include("restricted-hf.jl")
+    include("rhf-solver.jl")
+    include("test-accuracy.jl")
+end

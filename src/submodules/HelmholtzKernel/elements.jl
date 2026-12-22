@@ -2,6 +2,9 @@ abstract type AbstractElement{Dims} end
 abstract type AbstractElementArray{T,N} <: AbstractArray{T,N} end
 abstract type AbstractElementGrid{T,N} <: AbstractArray{T,N} end
 
+Unitful.dimension(ega::AbstractElementGrid) = dimension(unit(ega))
+Unitful.dimension(ega::AbstractElement) = dimension(unit(ega))
+Unitful.dimension(ega::AbstractElementArray) = dimension(unit(ega))
 
 
 ## 1D element. All else a based on this
@@ -18,7 +21,8 @@ struct Element1D{T} <: AbstractElement{1}
     low::T
     high::T
     function Element1D(low, high)
-        @assert high > low
+        @assert isfinite(low) && isfinite(high) && high > low
+        @assert isfinite(high-low)
         @assert dimension(low) == dimension(high)
         T = unit(low)
         tmp = promote( ustrip(low), ustrip(T, high) )
@@ -103,9 +107,7 @@ function ElementVector(start, bounds...)
 end
 
 function ElementVector(l::Unitful.Length, n::Integer)
-    d = l/n
-    bounds = [ i*d - l/2   for i in 1:n ]
-    return ElementVector(-l/2, bounds...)
+    return ElementVector( range(-l/2, l/2; length=n+1)... )
 end
 
 Base.size(ev::ElementVector) = size(ev.v)
@@ -116,7 +118,7 @@ Unitful.uconvert(T, ev::ElementVector) = ElementVector( map( x->uconvert(T,x), e
 
 function element_bounds(ev::AbstractElementArray{<:Any,1})
     low = element_bounds(ev[1])[1]
-    high = element_bounds(ev[2])[2]
+    high = element_bounds(ev[end])[2]
     return (low, high)
 end
 
@@ -136,8 +138,9 @@ struct ElementGridLegendre{T} <: AbstractElementGrid{T, 1}
     scaling::T
     shift::T
     function ElementGridLegendre(DT::DataType, element, n::Int)
-        scaling = ustrip(element_size(element) ) / 2 
-        shift = ustrip(sum(element_bounds(element)) ) / 2
+        n >= 1 || throw(ArgumentError("Legendre elements need at least one node"))
+        scaling = DT(ustrip(element_size(element))) / 2
+        shift = DT(ustrip(element.low)) + scaling
         new{DT}(GaussLegendre(n-1, DT), element, scaling, shift)
     end
 end
@@ -148,8 +151,9 @@ struct ElementGridLobatto{T} <: AbstractElementGrid{T, 1}
     scaling::T
     shift::T
     function ElementGridLobatto(DT::DataType, element, n::Int)
-        scaling = (ustrip ∘ element_size)(element) / 2 
-        shift = (ustrip ∘ sum ∘ element_bounds)(element) / 2
+        n >= 2 || throw(ArgumentError("Lobatto elements need at least two nodes"))
+        scaling = DT(ustrip(element_size(element))) / 2
+        shift = DT(ustrip(element.low)) + scaling
         new{DT}(LobattoLegendre(n-1, DT), element, scaling, shift)
     end
 end
@@ -183,7 +187,7 @@ get_derivative_matrix(eg::Union{ElementGridLegendre, ElementGridLobatto}) = eg.b
 get_weight(eg::Union{ElementGridLegendre, ElementGridLobatto}) = eg.basis.weights * eg.scaling
 
 function element_size(eg::Union{ElementGridLegendre{T}, ElementGridLobatto{T}}) where {T}
-    T(element_size(eg.element))
+    T(ustrip(element_size(eg.element))) * unit(eg)
 end 
 
 get_element(eg::Union{ElementGridLegendre, ElementGridLobatto}) = eg.element
@@ -194,7 +198,8 @@ function (eg::Union{ElementGridLegendre, ElementGridLobatto})(r, u)
     return interpolate(x, u, eg.basis)
 end
 
-
+polynomial_degree(eg::Union{ElementGridLegendre, ElementGridLobatto}) =
+    length(eg) - 1
 
 
 ## These combine several elements. They are the main building blocks for basis
@@ -322,7 +327,7 @@ function get_derivative_matrix(egv::ElementGridVectorLobatto)
         return get_derivative_matrix(egv.elements[begin])
     end
     # Build derivative matrix and integration weights
-    dv = [ derivative_matrix(x) for x in egv.elements ]
+    dv = get_derivative_matrix.(egv.elements)
     cr = [ length(x) for x in egv.elements ]
     # Size of derivative matrix. Lobatto basis overlaps with adjacent elements
     # and we need to remove this overlap, by reducing number of points.
@@ -368,18 +373,101 @@ end
 
 ## Multidimensional element grids
 
-struct ElementGridArray{T,TV,TA,N} <: AbstractElementGrid{SVector{N,T}, N}
+"""
+    ElementGridArray(x, y, z; tgrid, kernel_type, precision=256, ntasks,
+                     mass_matrix=:lumped, tail_correction=false)
+
+Cache axis kernels for spatial element vectors that share a native length unit
+and coordinate type. The default is the segmented physical rule from
+`default_auxiliary_grid`. Kernel storage
+defaults to the coordinate type. Construction precision is in bits, with guard
+bits added for cancellation in the primitive recursion.
+
+Use `mass_matrix=:exact` to cache exact Lobatto mass factorizations. Legendre
+projection uses the quadrature diagonal for either option.
+"""
+struct ElementGridArray{T,TV,TA,N,K,W,M,Q,S,A} <: AbstractElementGrid{SVector{N,T}, N}
     elements::Vector{AbstractElementGrid{T, 1}}
     derivatives::Vector{TA}
     r::Vector{TV}
-    weights::Vector{TV}
-    function ElementGridArray(egv::AbstractElementGrid{T, 1}...; array_type=Array) where T
-        d = [ array_type( get_derivative_matrix(x) ) for x in egv]
-        w = [ array_type( get_weight(x) ) for x in egv]
-        r = [ array_type( x ) for x in egv ]
-        new{T, typeof(w[begin]), typeof(d[begin]), length(egv)}(collect(egv), d, r, w)
-    end
+    weights::W
+    axis_weights::NTuple{N,TV}
+    Ttensor::NTuple{N,K}
+    mass_matrix::Symbol
+    mass_factors::M
+    exact_mass::S
+    stiffness::A
+    tail_correction::Bool
+    construction_precision::Int
+    auxiliary_bounds::Q
+    auxiliary_counts::Union{Nothing,Vector{Int}}
 end
+
+function ElementGridArray(grids::AbstractElementGrid{T,1}...; array_type=Array,
+                          tgrid=nothing, tail_correction::Bool=false,
+                          kernel_type::Type{<:AbstractFloat}=T,
+                          precision::Int=256, ntasks::Int=Threads.nthreads(),
+                          mass_matrix::Symbol=:lumped) where T
+    isempty(grids) && throw(ArgumentError("at least one spatial axis is required"))
+    mass_matrix in (:lumped, :exact) ||
+        throw(ArgumentError("mass_matrix must be :lumped or :exact"))
+    u = unit(first(grids))
+    all(g -> unit(g) == u, grids) || throw(ArgumentError("spatial axes must use the same units"))
+    d = [array_type(get_derivative_matrix(g)) for g in grids]
+    axis_weights = map(g -> array_type(get_weight(g)),grids)
+    w = build_weight_tensor(axis_weights...)
+    r = [array_type(g) for g in grids]
+    quadrature = native_auxiliary(isnothing(tgrid) ? default_auxiliary_grid(T, u) : tgrid, u)
+    tail_correction && isnothing(quadrature.bounds) &&
+        throw(ArgumentError("tail correction requires an auxiliary cutoff"))
+    cache = IdDict()
+    tensors = map(grids) do g
+        get!(cache, g) do
+            build_kernel_tensor_1d(g, quadrature; precision, return_type=kernel_type, ntasks)
+        end
+    end
+    exact_mass = cached_axes(axis_mass_matrix, grids)
+    factors = mass_matrix === :exact ? cached_axes(mass_factor, grids, exact_mass) : nothing
+    stiffness = cached_axes(axis_stiffness, grids)
+    bounds = isnothing(quadrature.bounds) ? nothing : copy(quadrature.bounds)
+    counts = isnothing(quadrature.counts) ? nothing : copy(quadrature.counts)
+    return ElementGridArray{T,eltype(r),eltype(d),length(grids),typeof(first(tensors)),
+                            typeof(w),typeof(factors),typeof(bounds),typeof(exact_mass),typeof(stiffness)}(
+        collect(AbstractElementGrid{T,1},grids), d, r, w, axis_weights, tensors,
+        mass_matrix, factors, exact_mass, stiffness, tail_correction, precision, bounds, counts)
+end
+
+# functions needed to build weight
+
+# need support for higher dimensions too
+@kernel function build_weight_tensor_kernel_3(out, w1, w2, w3)
+    i, j, k = @index(Global, NTuple)
+    I = @index(Global)
+    @inbounds out[I] = w1[i] * w2[j] * w3[k]
+end
+
+@kernel function build_weight_tensor_kernel_2(out, w1, w2)
+    i, j = @index(Global, NTuple)
+    I = @index(Global)
+    @inbounds out[I] = w1[i] * w2[j]
+end
+
+
+function build_weight_tensor(w...)
+    s = length.(w)
+    out = similar( w[1],  s)
+    backend = get_backend(w[1])
+    if length(w) == 3
+        kernel = build_weight_tensor_kernel_3(backend)
+    elseif length(w) == 2
+        kernel = build_weight_tensor_kernel_2(backend)
+    else
+        return w[1]
+    end
+    kernel(out, w...; ndrange = s)
+    return out
+end
+# end weight build functions
 
 
 function Base.size(ega::ElementGridArray)
@@ -410,7 +498,8 @@ end
 
 get_elementgrid(ega::ElementGridArray, i::Integer) = ega.elements[i]
 get_derivative_matrix(ega::ElementGridArray, i::Integer) = ega.derivatives[i]
-get_weight(ega::ElementGridArray, i::Integer) = ega.weights[i]
+get_weight(ega::ElementGridArray, i::Integer) = ega.axis_weights[i]
+get_weight(ega::ElementGridArray) = ega.weights
 
 element_bounds(ega::ElementGridArray, i::Integer) = element_bounds(ega.elements[i])
 element_size(ega::ElementGridArray, i::Integer) = element_size(ega.elements[i])
@@ -430,6 +519,9 @@ function Base.fill(ega::ElementGridArray, val)
     return tmp
 end
 
+Unitful.unit(egv::ElementGridArray) = unit(egv.elements[begin])
+
+
 ##
 
 function get_derivative_matrix(grid, index::Integer, order::Integer)
@@ -439,3 +531,21 @@ function get_derivative_matrix(grid, index::Integer, order::Integer)
         return get_derivative_matrix(grid, index)^order
     end
 end
+
+
+##
+
+# Ease of use constructors
+
+function ElementGridSymmetricBox(T, a, ne::Int, ngp::Int; kwargs...)
+    ev = ElementVector( range(-a/2, stop=a/2; length=ne+1)... )
+    ego = ElementGridVectorLobatto(T, ev, ngp)
+    return ElementGridArray(ego, ego, ego; kwargs...)
+end
+
+
+function ElementGridSymmetricBox(a, ne::Int, ngp::Int; kwargs...)
+    return ElementGridSymmetricBox(Float64, a, ne, ngp; kwargs...)
+end
+
+##

@@ -5,14 +5,18 @@
 Start by defining grid used in calculations
 
 ```@example guide
-using HKQM
+using HKQM.HelmholtzKernel
+using HKQM.QuantumSystem
+using LinearAlgebra
+using Unitful
+using UnitfulAtomic
 
-ceg = ElementGridSymmetricBox(5u"Å", 4, 24)
+ceg = ElementGridSymmetricBox(5u"Å", 4, 7)
 ```
 
-This creates a cubic box with with side length of 5 Å that are
-divided to 4 elements and 24 Gauss-Lagrange points for each
-element. Resulting in total of `(4*24)^3=884736` points.
+The cubic box has side length 5 Å, with four elements per axis and seven
+Gauss–Lobatto nodes per element. Adjacent elements share endpoints, giving
+25³ distinct grid points.
 
 The grid is also an Array that can be used as one
 
@@ -28,10 +32,10 @@ size(ceg)
 eltype(ceg)
 ```
 
-The values are x-, y- and z-coordinates of the grid point in bohr.
+The values are the x, y and z coordinates in the grid's native length unit, Å.
 
 ```@example guide
-ceg[1,1,1,3,3,3]
+ceg[1,2,3]
 ```
 
 ## Operator algebra
@@ -50,7 +54,11 @@ unit(r)
 ```
 
 ```@example guide
-unit(p)
+unit(p)  # missing as it is implied by where it operates
+```
+
+```@example guide
+dimension(p)  # dimensions of ML/T
 ```
 
 These operator are vector operator and have length defined
@@ -142,10 +150,10 @@ Quantum states have linear algebra defined
 2ψ - ψ
 ```
 
-Inner product can be calculated with `bracket` function
+Inner product can be calculated with `braket` function
 
 ```@example guide
-bracket(ψ, 2ψ) 
+braket(ψ, 2ψ) 
 ```
 
 Operators can be applied to quantum state by multiplication
@@ -173,10 +181,10 @@ unit( x * ψ )
 Other [Unitful](https://github.com/PainterQubits/Unitful.jl) functions like
 `dimension` and `uconvert` are defined also.
 
-Expectational values of operators can be calculated with `bracket` funtion
+Expectational values of operators can be calculated with `braket` funtion
 
 ```@example guide
-bracket(ψ, x, ψ) 
+braket(ψ, x, ψ) 
 ```
 
 ## Slater Determinant
@@ -218,31 +226,27 @@ nothing # hide
 
 ## Solving Eigen-States of a Hamiltonian
 
-You need to generate initial state for Hamiltonian that gives negative energy!
+Supply an initial state and choose a negative preconditioning shift.
+The trial state can have positive or negative energy.
 
 ```@example guide
-ψ = QuantumState( exp(-0.2u"bohr^-2" * r²) )
-normalize!(ψ)
-
-bracket(ψ, H, ψ)
+ψ = QuantumState(exp(-0.2u"bohr^-2" * r²))
+result = eigensolve(H, ψ; maxiter=40, shift=-1u"hartree", verbosity=0)
+result.energies, result.status
 ```
 
-After that Helmholtz Greens function can be used to generate better estimate for the lowest eigen-state
+Supply one initial state per requested candidate. The solver maintains
+block orthogonality and returns sorted Ritz energies.
 
 ```@example guide
-ϕ, E = solve_eigen_states(H, ψ; max_iter=10, rtol=1E-6)
+ψ111 = particle_in_box(ceg, 1, 1, 1)
+ψ112 = particle_in_box(ceg, 1, 1, 2)
+block = eigensolve(H, [ψ111, ψ112]; maxiter=40, damping=0.6, verbosity=0)
+block.energies, block.status
 ```
 
-You can add more states to the solution by giving more initial states
-
-```@example guide
-ψ111 = particle_in_box(ceg, 1,1,1)
-ψ112 = particle_in_box(ceg, 1,1,2)
-
-ϕ2, E2 = solve_eigen_states(H, ψ111, ψ112)
-```
-
-Once estimate is self consistent a true solution has been found.
+See the [bound-state guide](bound-states.md) for symmetry, convergence
+criteria and discretization diagnostics.
 
 ## Solving Hartree-Fock equation
 
@@ -295,20 +299,20 @@ It allows approximate electronic structure calculations.
 
 Here is an example for Hydrogen molecule.
 
-Define nuclear positions
+Define nuclear positions by an [AtomsBase](https://github.com/JuliaMolSim/AtomsBase.jl) system
 
 ```@example guide
+using AtomsBase
+
 r₁ = [0.37, 0., 0.] .* 1u"Å"
 r₂ = [-0.37, 0., 0.] .* 1u"Å"
+sys = isolated_system( [Atom(:H, r₁), Atom(:H, r₂)] )
 ```
 
 After that create nuclear potential
 
 ```@example guide
-V₁ = nuclear_potential_harrison_approximation(ceg, r₁, "H")
-V₂ = nuclear_potential_harrison_approximation(ceg, r₂, "H")
-
-V = V₁ + V₂
+V = nuclear_potential_harrison_approximation(ceg, sys)
 ```
 
 and Hamiltonian

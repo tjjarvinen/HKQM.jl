@@ -1,0 +1,15 @@
+case,quantity,index,value,check,absolute_difference
+cutoff,radial_energy,0,-3.920005897852917,-3.920007097686593,1.1998336759688755e-6
+cutoff,radial_energy,1,-3.1200570903679155,-3.120058608605914,1.5182379984324257e-6
+double-fixed-final,subspace_overlap,1,0.9999999999999443,,
+double-fixed-final,subspace_overlap,2,0.9999999999997623,,
+double-fixed-each,subspace_overlap,1,0.9999999999999445,,
+double-fixed-each,subspace_overlap,2,0.9999999999997619,,
+double-fixed-periodic,subspace_overlap,1,0.9999999999999443,,
+double-fixed-periodic,subspace_overlap,2,0.9999999999997619,,
+double-adaptive-final,subspace_overlap,1,0.9999999999999548,,
+double-adaptive-final,subspace_overlap,2,0.9999999999998018,,
+double-orbital-each,subspace_overlap,1,0.9999999999999728,,
+double-orbital-each,subspace_overlap,2,0.9999999999998949,,
+double-fixed-direct,subspace_overlap,1,0.9994973223492589,,
+double-fixed-direct,subspace_overlap,2,0.9987392394298674,,

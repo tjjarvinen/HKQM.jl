@@ -1,0 +1,17 @@
+Julia 1.12.7, threads 2, BLAS threads 1
+znver5 x86_64 Linux
+LBTConfig([ILP64] libopenblas64_.so)
+Julia Version 1.12.7
+Commit 6d172b025e4 (2026-08-15 08:05 UTC)
+Build Info:
+  Official https://julialang.org release
+Platform Info:
+  OS: Linux (x86_64-linux-gnu)
+  CPU: 32 × AMD Ryzen 9 9950X 16-Core Processor
+  WORD_SIZE: 64
+  LLVM: libLLVM-18.1.7 (ORCJIT, znver5)
+  GC: Built with stock GC
+Threads: 2 default, 1 interactive, 2 GC (on 32 virtual cores)
+Environment:
+  JULIA_NUM_THREADS = 2
+  JULIA_PKG_OFFLINE = true
