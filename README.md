@@ -11,7 +11,11 @@ Coulomb and Yukawa Galerkin operators with configurable auxiliary integration
 and exact or lumped projection. The `HKQM.QuantumSystem` submodule provides
 a CPU block Schrödinger solver for fixed Hermitian Hamiltonians on Lobatto
 grids. It accepts trial states for the desired bound subspace and reports
-Ritz energies, residuals and convergence status.
+Ritz energies, residuals and convergence status. The same submodule provides
+CPU restricted Hartree–Fock for closed-shell electrons in a generic local
+external potential, with exact or lumped projection and two selectable SCF
+strategies. See the [RHF guide](docs/src/hartree-fock.md) and
+[Milestone 3 report](docs/src/milestone3-results.md).
 
 See the [bound-state guide](docs/src/bound-states.md) for examples and the
 [Milestone 2 report](docs/src/milestone2-results.md) for fixed-grid accuracy

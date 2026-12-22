@@ -29,7 +29,7 @@ function electric_potential(cdensity::ScalarOperator{TA,T,3}; correction=true,
     R = typeof(real(zero(eltype(values))))
     charge = dimension(cdensity) == dimension(u"C") ?
              R(ustrip(u"e_au",one(R)*unit(cdensity))) : one(R)
-    length_scale = R(ustrip(unit(grid),one(R)*u"bohr"))
+    length_scale = coulomb_scale(grid,R)
     values .*= charge*length_scale
     return ScalarOperator(grid,values; unit=u"hartree")
 end
@@ -38,32 +38,47 @@ end
 ##
 
 
-abstract type AbstractSlaterDeterminant <: AbstractVector{QuantumState} end
+abstract type AbstractSlaterDeterminant{S<:QuantumState} <: AbstractVector{S} end
 
 
-struct SlaterDeterminant <: AbstractSlaterDeterminant
-    orbitals::Vector{QuantumState}
+struct SlaterDeterminant{S<:QuantumState} <: AbstractSlaterDeterminant{S}
+    orbitals::Vector{S}
+
     function SlaterDeterminant(orbitals::AbstractVector; orthogonalize=true)
-        tmp = LinearAlgebra.normalize.(orbitals)
+        grid = check_initial_states(orbitals)
+        T = float(promote_type(eltype(grid.weights),map(s -> eltype(s.psi),orbitals)...))
+        u = unit(first(orbitals))
+        R = typeof(real(zero(T)))
+        states = [QuantumState(grid,T.(s.psi) .* R(ustrip(u,one(R)*unit(s))),u)
+                  for s in orbitals]
         if orthogonalize
-            orthonormalize!(tmp)
+            orthonormalize!(states)
+        else
+            normalize!.(states)
+            validate_occupied(states,grid)
         end
-        new(tmp)
+        new{eltype(states)}(states)
     end
+
+    # Internal constructor for blocks already orthonormalized by the solver.
+    SlaterDeterminant(states::Vector{S}, ::Val{:orthonormal}) where {S<:QuantumState} =
+        new{S}(states)
 end
+
+Base.IndexStyle(::Type{<:SlaterDeterminant}) = IndexLinear()
 
 function SlaterDeterminant(orbitals::QuantumState...)
     return SlaterDeterminant(collect(orbitals))
 end 
 
-density_operator(sd::SlaterDeterminant) = sum( density_operator, sd.orbitals )
+pointwise_density(sd::SlaterDeterminant) = sum(density_operator,sd.orbitals)
 
 function Base.show(io::IO, ::MIME"text/plain", s::SlaterDeterminant)
-    print(io, "SlaterDetermiant $(length(s.orbitals)) orbitals")
+    print(io, "SlaterDeterminant $(length(s.orbitals)) orbitals")
 end
 
 function Base.show(io::IO, s::SlaterDeterminant)
-    print(io, "SlaterDetermiant $(length(s.orbitals)) orbitals")
+    print(io, "SlaterDeterminant $(length(s.orbitals)) orbitals")
 end
 
 Base.size(sd::SlaterDeterminant) = size(sd.orbitals)
@@ -75,14 +90,14 @@ Base.getindex(sd::SlaterDeterminant, i) = sd.orbitals[i]
 
 ##
 
-function coulomb_operator(sd::SlaterDeterminant)
-    ρ = density_operator(sd)
+function legacy_coulomb(sd::SlaterDeterminant)
+    ρ = pointwise_density(sd)
     ϕ = electric_potential(ρ)
     return ScalarOperator(ϕ; unit=u"hartree")
 end
 
 
-function exchange_operator(sd::SlaterDeterminant, i::Integer)
+function legacy_exchange(sd::SlaterDeterminant, i::Integer)
     @argcheck 0 < i <= length(sd)
     ψ = sum(sd) do ϕ
         ρ = density_operator(ϕ, sd[i])
@@ -94,9 +109,9 @@ end
 
 
 function fock_matrix(sd::SlaterDeterminant, H::AbstractHamiltonOperator)
-    J = coulomb_operator(sd)
+    J = legacy_coulomb(sd)
     F = pmap( axes(sd,1) ) do j
-        Kψⱼ = exchange_operator(sd, j)
+        Kψⱼ = legacy_exchange(sd, j)
         tmp = map( axes(sd,1) ) do i  #TODO Fock matrix is symmetric, thus here is a little extra
             # F = h + 2J - K
             braket(sd[i], H, sd[j]) + 2*braket(sd[i], J, sd[j]) - braket(sd[i], Kψⱼ) 
@@ -120,7 +135,7 @@ end
 
 function helmholtz_equation(sd::SlaterDeterminant, H::HamiltonOperator, J::ScalarOperator, i::Integer)
     ψ = sd[i]
-    Kψ = exchange_operator(sd, i)
+    Kψ = legacy_exchange(sd, i)
     E = braket(ψ, H, ψ) + 2*braket(ψ, J, ψ) - braket(ψ, Kψ) |> real
     if E >= 0u"hartree"
         DomainError("Orbital $i has positive energy") |> throw
@@ -134,7 +149,7 @@ end
 
 
 function helmholtz_equation(sd::SlaterDeterminant, H::AbstractHamiltonOperator)
-    J = coulomb_operator(sd)
+    J = legacy_coulomb(sd)
     tmp = pmap( axes(sd,1) ) do i
         helmholtz_equation(sd, H, J, i)
     end
@@ -142,7 +157,7 @@ function helmholtz_equation(sd::SlaterDeterminant, H::AbstractHamiltonOperator)
 end
 
 
-function scf!(sd::SlaterDeterminant, H::AbstractHamiltonOperator; max_iter::Int=10, tol=1E-6)
+function legacy_scf(sd::SlaterDeterminant, H::AbstractHamiltonOperator; max_iter::Int=10, tol=1E-6)
     @argcheck tol > 0
     @argcheck max_iter > 0
     function _check_overlap(sd0, sd1)
@@ -173,14 +188,13 @@ end
 
 
 function scf(sd::SlaterDeterminant, H::AbstractHamiltonOperator; max_iter=10, tol=1E-6)
-    tmp = deepcopy(sd)
-    return scf!(tmp::SlaterDeterminant, H::AbstractHamiltonOperator; max_iter=max_iter, tol=tol)    
+    return legacy_scf(sd,H; max_iter,tol)
 end
 
 
 
 function hf_energy(sd::SlaterDeterminant, H::AbstractHamiltonOperator, F::AbstractMatrix)
-    # NOTE expects Diagonal Fock matrix
+    # The trace is invariant under occupied-space rotations.
     return sum( psi->braket(psi,H,psi), sd ) + sum( diag(F) )
 end
 
@@ -188,3 +202,4 @@ function hf_energy(sd::SlaterDeterminant, H::AbstractHamiltonOperator)
     F = fock_matrix(sd, H)
     return hf_energy(sd, H, F)
 end
+Base.@deprecate scf!(sd::SlaterDeterminant,H::AbstractHamiltonOperator; kwargs...) scf(sd,H; kwargs...)

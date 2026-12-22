@@ -191,7 +191,7 @@ function interpolate_element!(values, source, Q, lane)
     return contract_x!(values,y,Q[1])
 end
 
-function element_load!(lane, pot, src, rules)
+function element_load!(lane, pot, src, rules, field_transform)
     Q = map(r -> r.Q,rules)
     q = map(x -> size(x,1),Q)
     n = map(x -> size(x,2),Q)
@@ -203,7 +203,7 @@ function element_load!(lane, pot, src, rules)
         field = local_buffer(lane.field,q...)
         interpolate_element!(field,view(pot.potential.vals,inds...),Q,lane)
         for k in axes(values,3), j in axes(values,2), i in axes(values,1)
-            @inbounds values[i,j,k] *= field[i,j,k]*weights[1][i]*weights[2][j]*weights[3][k]
+            @inbounds values[i,j,k] *= field_transform(field[i,j,k])*weights[1][i]*weights[2][j]*weights[3][k]
         end
     else
         x,y,z = map(r -> r.nodes,rules)
@@ -256,7 +256,7 @@ function apply_potential!(out,op::LocalPotential,grid,src,ws::LocalPotentialWork
     return exact_potential!(out,op,grid,src,ws)
 end
 
-function exact_potential!(out,op,grid,src,ws)
+function exact_potential!(out,op,grid,src,ws,field_transform=identity)
     fill!(out,zero(eltype(out)))
     elements = CartesianIndices(map(length,ws.axes))
     for start in 1:length(ws.lanes):length(elements)
@@ -264,7 +264,7 @@ function exact_potential!(out,op,grid,src,ws)
         for lane in 1:count
             i,j,k = Tuple(elements[start+lane-1])
             rules = (ws.axes[1][i],ws.axes[2][j],ws.axes[3][k])
-            element_load!(ws.lanes[lane],op,src,rules)
+            element_load!(ws.lanes[lane],op,src,rules,field_transform)
         end
         # Serial scatter sums each element's contribution at shared nodes.
         for lane in 1:count

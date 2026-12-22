@@ -1,0 +1,2 @@
+system,mass,status,sweeps,helmholtz,diagnostic_helmholtz,seconds,residual
+two,exact,converged,50,52,1,1.015053509,1.7859904110349625e-6

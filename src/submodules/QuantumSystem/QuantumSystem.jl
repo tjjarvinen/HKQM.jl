@@ -28,6 +28,8 @@ module QuantumSystem
     export HamiltonOperatorMagneticField
     export LaplaceOperator
     export LocalPotential, LocalPotentialWorkspace, apply_potential!, kinetic_expectation
+    export projected_product, fock_operator, hf_energy_components
+    export RHFResult, rhf, rhf_accuracy
     export EigensolveResult, eigensolve, orthonormalize!
     export QuantumState
     export ScalarOperator
@@ -62,5 +64,7 @@ module QuantumSystem
     include("utils.jl")
     include("electronic_structure.jl")
     include("solvers.jl")
+    include("restricted-hf.jl")
+    include("rhf-solver.jl")
     include("test-accuracy.jl")
 end
