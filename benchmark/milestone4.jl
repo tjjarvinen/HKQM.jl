@@ -1,6 +1,9 @@
 using HKQM.HelmholtzKernel, HKQM.QuantumSystem
 using AtomsBase, ForwardDiff, LinearAlgebra, Pkg, PolynomialBases, TOML, Unitful, UnitfulAtomic
 
+using QuadGK: quadgk
+using SpecialFunctions: erf, erfc
+
 const M4_RESULTS = joinpath(@__DIR__,"milestone4-results")
 const M4_SYSTEMS = TOML.parsefile(joinpath(M4_RESULTS,"systems.toml"))
 const M4_H = [-8.,-3.,-1.,0.,1.,3.,8.]
@@ -18,8 +21,34 @@ function m4_case(id,system,family,parameter,bounds; n=5,q=8,metric=:exact,T=Floa
             strategy,initial,shift,damping,tail,aux_refinement,tolerance,maxiter)
 end
 
+function m4_additional_cases()
+    return [
+        m4_case("li-ion-damped","Li+",:gygi,2.,[-6.,-2.,-.75,-.3,0.,.3,.75,2.,6.];
+                shift=-2.5,damping=.24,n=5,q=11,maxiter=300),
+        m4_case("be-gygi-damped-refined","Be",:gygi,2.,M4_BE;
+                shift=-2.,damping=.24,n=5,q=12,maxiter=340),
+        m4_case("be-gygi-damped-a4","Be",:gygi,4.,M4_BE;
+                shift=-2.,damping=.24,n=5,q=12,maxiter=340),
+        m4_case("ne-gygi-damped","Ne",:gygi,2.,M4_NE;
+                shift=-6.,damping=.20,n=4,q=10,maxiter=300),
+        m4_case("ne-gygi-damped-refined","Ne",:gygi,2.,M4_NE;
+                shift=-6.,damping=.18,n=5,q=12,maxiter=320),
+        m4_case("water-damped","H2O",:gygi,2.,M4_WATER;
+                shift=-5.,damping=.20,n=4,q=9,maxiter=250),
+        m4_case("h-gaussian-sharp-damped","H",:gaussian,.12,M4_H;
+                shift=-.7,damping=.24,n=7,q=15,maxiter=300),
+        m4_case("he-gaussian-mid-damped","He",:gaussian,.13,M4_HE;
+                damping=.24,n=7,q=15,maxiter=300),
+        m4_case("he-gaussian-sharp-damped","He",:gaussian,.06,M4_HE;
+                damping=.24,n=7,q=15,maxiter=300),
+        m4_case("he-harrison-sharp-damped","He",:harrison,.06,M4_HE;
+                damping=.24,n=7,q=15,maxiter=300),
+    ]
+end
+
 function m4_cases(preset)
     preset == "refinement" && return m4_refinement_cases()
+    preset == "additional" && return m4_additional_cases()
     preset in ("quick","representative","extended") || error("unknown preset $preset")
     jobs = [
         m4_case("h-gygi", "H", :gygi, 2., M4_H; shift=-.7),
@@ -447,9 +476,51 @@ function milestone4_study(jobs;output,on_result=identity,resume=true,environment
     return output
 end
 
+"""
+    milestone4_potential_checks(T=Float64)
+
+Independent radial quadrature of the Harrison moments, signed Gaussian
+normalization and the Gygi analytic orbital norms and differential equation.
+"""
+function milestone4_potential_checks(T=Float64)
+    t = zero(T)
+    piT = T(π)
+    integration_tol = 32eps(T)
+    moments = [first(quadgk(x -> -x^(1+n)*erfc(x) +
+                            x^(2+n)*(exp(-x^2)+16exp(-4x^2))/(3sqrt(piT)),
+                            t,one(T),T(Inf);atol=integration_tol)) for n in 0:2]
+    source = GaussianSource((t,t,t),T(-.7);c=T(.4))
+    mass = first(quadgk(r -> 4piT*r^2*gaussian_charge_density(source,r,t,t),
+                        t,one(T),T(Inf);rtol=integration_tol))
+    h = isolated_system([Atom(:H,fill(t*u"bohr",3))])
+    gygi = map(T.([1,2,4,6,8])) do a
+        v = NuclearPotential(h,Gygi(;a))
+        b = only(v.nuclei).radial.b
+        f(r) = exp(-r*erf(a*r)+b*exp(-(a*r)^2))/sqrt(piT)
+        normal = first(quadgk(r -> 4piT*r^2*f(r)^2,t,T(.2),T(2),T(Inf);rtol=integration_tol))
+        error = maximum(T.([.01,.16,1.3,20.])) do r
+            d1 = ForwardDiff.derivative(f,r)
+            d2 = ForwardDiff.derivative(x -> ForwardDiff.derivative(f,x),r)
+            abs((d2/2+d1/r)/f(r)-T(.5)-v(r,t,t))
+        end
+        origin = ForwardDiff.gradient(v,zeros(T,3))
+        return Dict("a"=>a,"b"=>b,"norm_error"=>normal-1,"equation_error_hartree"=>error,
+                    "origin_gradient"=>origin,"tail_scaled_error"=>T(100)*v(T(100),t,t)+1)
+    end
+    return Dict("numeric_type"=>string(T),"harrison_radial_moments"=>moments,
+                "gaussian_charge_error"=>mass-source.q,"gygi"=>gygi)
+end
+
 if abspath(PROGRAM_FILE) == @__FILE__
     BLAS.set_num_threads(1)
     preset = isempty(ARGS) ? "quick" : ARGS[1]
+    if preset == "potentials"
+        output = length(ARGS) < 2 ? joinpath(M4_RESULTS,"potential-checks.toml") : ARGS[2]
+        open(output,"w") do io
+            TOML.print(io,Dict("check"=>[milestone4_potential_checks(T) for T in (Float64,Float32)]);sorted=true)
+        end
+        exit()
+    end
     output = length(ARGS) < 2 ? joinpath(M4_RESULTS,"runs.toml") : ARGS[2]
     selected = Set(ARGS[3:end])
     jobs = filter(j -> isempty(selected) || j.id in selected,m4_cases(preset))

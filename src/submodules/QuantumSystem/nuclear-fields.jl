@@ -103,28 +103,36 @@ resolve_radial(model::GaussianNucleus, Z, cache) = GaussianRadial(model.c)
 
 function gygi_coefficient(model::Gygi{T}) where T
     a, tol = model.a, model.rtol
+    order = max(7,cld(precision(a),8))
     # t = a*x and β = a*b. Drop the positive common factor 4/a³
     # from the difference between the smooth and Coulomb norms.
+    points = (zero(T),one(T),T(4),T(Inf))
+    relative_exponent(t,β) = 2*(t*erfc(t)+β*exp(-t*t))/a
+    weight(t) = t^2*exp(-2t/a)
     function residual(β)
-        integrand(t) = t^2 * exp(-2t/a) * expm1(2*(t*erfc(t)+β*exp(-t*t))/a)
-        f, err = quadgk(integrand,zero(T),one(T),T(4),T(Inf);
-                        atol=tol/(T(32)*(one(T)+a)),rtol=tol/4)
+        integrand(t) = weight(t)*expm1(relative_exponent(t,β))
+        atol = tol*min(a^2,one(T))/(T(128)*(one(T)+a))
+        f, err = quadgk(integrand,points...;atol,rtol=tol/4,order)
         isfinite(f) && isfinite(err) ||
             throw(ArgumentError("nonfinite Gygi normalization integral for a=$a"))
         return f,err
+    end
+    function derivative(β)
+        integrand(t) = weight(t)*exp(relative_exponent(t,β)-t*t)*(2/a)
+        return first(quadgk(integrand,points...;rtol=cbrt(eps(T)),order))
     end
     lo, hi = -one(T),zero(T)
     flo, elo = residual(lo)
     fhi, ehi = residual(hi)
     flo < -elo && fhi > ehi ||
         throw(ArgumentError("could not bracket Gygi normalization for a=$a"))
+    β = (lo+hi)/2
     for _ in 1:model.maxiter
-        β = (lo+hi)/2
         f,err = residual(β)
-        # When quadrature cannot resolve the sign, test points a root
-        # tolerance away and accept only a verified local bracket.
         δ = tol*abs(β)
         if abs(f) <= err
+            # Verify the local bracket when numerical integration cannot
+            # certify the sign at the trial point.
             left, el = residual(β-δ)
             right, er = residual(β+δ)
             left < -el && right > er && return β/a
@@ -136,6 +144,8 @@ function gygi_coefficient(model::Gygi{T}) where T
             hi = β
         end
         hi-lo <= 2δ && return (lo+hi)/(2a)
+        newton = β-f/derivative(β)
+        β = lo < newton < hi ? newton : (lo+hi)/2
     end
     throw(ArgumentError("Gygi normalization did not resolve the root for a=$a"))
 end
