@@ -14,6 +14,27 @@ struct RHFResult{S,E,C,H,D}
     diagnostics::D
 end
 
+"""
+Restricted Kohn–Sham result with the same convergence and occupied-state
+fields as `RHFResult`, semilocal and exact-exchange energies, and XC metadata.
+"""
+struct DFTResult{S,E,C,H,D,F}
+    occupied::S
+    energies::E
+    energy::C
+    converged::Bool
+    status::Symbol
+    iterations::Int
+    history::H
+    diagnostics::D
+    functional::F
+end
+
+function Base.show(io::IO,result::DFTResult)
+    print(io,"Restricted DFT (",result.status,", ",result.iterations,
+          " sweeps), energy ",result.energy.total)
+end
+
 function Base.show(io::IO,result::RHFResult)
     print(io,"Restricted Hartree–Fock (",result.status,", ",result.iterations,
           " sweeps), energy ",result.energy.total)
@@ -54,28 +75,26 @@ criterion. The nested strategy forwards `inner_options` to `eigensolve`;
 an inexact inner solution can be accepted with `allow_inexact_inner=true`.
 `exterior_energy` is the reference for the final occupied binding check.
 """
-function rhf(h::HamiltonOperator,states; strategy::Symbol=:orbital_residual,
-             maxiter::Int=200, energy_tol=1e-8, overlap_tol=1e-6,residual_tol=1e-6,
-             shift=-1,damping=1,inner_options=(;),allow_inexact_inner=false,
-             exterior_energy=0,verbosity::Int=1,io::IO=stderr,kwargs...)
-    return solve_rhf(h,states,nothing; strategy,maxiter,energy_tol,overlap_tol,residual_tol,
-                     shift,damping,inner_options,allow_inexact_inner,exterior_energy,
-                     verbosity,io,kwargs...)
-end
+rhf(h::HamiltonOperator,states;kwargs...) = restricted_scf(h,states,nothing,nothing;kwargs...)
 
-function solve_rhf(h,states,initialization; strategy,maxiter,energy_tol,overlap_tol,residual_tol,
-                   shift,damping,inner_options,allow_inexact_inner,exterior_energy,verbosity,io,
-                   kwargs...)
+function restricted_scf(h,states,initialization,functional;strategy::Symbol=:orbital_residual,
+                        maxiter::Int=200,energy_tol=1e-8,overlap_tol=1e-6,residual_tol=1e-6,
+                        shift=-1,damping=1,inner_options=(;),allow_inexact_inner=false,
+                        exterior_energy=0,verbosity::Int=1,io::IO=stderr,
+                        xc_quadrature=nothing,kwargs...)
     start = time_ns()
+    method = isnothing(functional) ? "RHF" : "DFT"
+    isnothing(functional) || check_dft_interaction(kwargs)
     maxiter >= 0 || throw(ArgumentError("maxiter must be nonnegative"))
-    strategy in (:orbital_residual,:nested_scf) || throw(ArgumentError("unknown RHF strategy"))
+    strategy in (:orbital_residual,:nested_scf) || throw(ArgumentError("unknown $method strategy"))
     0 <= verbosity <= 2 || throw(ArgumentError("verbosity must be 0, 1 or 2"))
     V = rhf_external(h)
     sd = states isa SlaterDeterminant ? states : SlaterDeterminant(collect(states))
     K = checked_exchange(sd,V;kwargs...)
     grid,ws = K.grid,K.workspace
+    xc_plan = isnothing(functional) ? nothing : xc_rules(grid,xc_quadrature)
     R = typeof(real(zero(eltype(ws.action))))
-    R in (Float32,Float64) || throw(ArgumentError("RHF eigendecomposition needs Float32 or Float64"))
+    R in (Float32,Float64) || throw(ArgumentError("$method eigendecomposition needs Float32 or Float64"))
     μ = energy_parameter(shift,R)
     η = R(damping)
     exterior = energy_parameter(exterior_energy,R)
@@ -106,10 +125,10 @@ function solve_rhf(h,states,initialization; strategy,maxiter,energy_tol,overlap_
     delta = overlap = nothing
     status = :maxiter
     fock_seconds = inner_seconds = 0.0
-    local current, skew, orthogonality, invariant_ok, raw_lambda
+    local F, current, skew, orthogonality, invariant_ok, raw_lambda
     while true
         construction = time_ns()
-        F = make_fock(h,V,K;hartree)
+        F = make_fock(h,V,K;hartree,functional,xc_plan)
         fock_seconds += (time_ns()-construction)/1e9
         current = occupied_fock!(images,F)
         delta = isempty(history) ? nothing : abs(current.energy.total-ustrip(last(history).energy.total))
@@ -122,12 +141,12 @@ function solve_rhf(h,states,initialization; strategy,maxiter,energy_tol,overlap_
             residuals[j] = residual_norm(ws,grid,images[j])
         end
         residual = LinearAlgebra.norm(residuals)
-        push!(history,(; iteration=iterations, energy=map(e -> e*HARTREE,current.energy),
+        push!(history,(; iteration=iterations, energy=hartree_quantities(current.energy),
             energy_change=isnothing(delta) ? nothing : delta*HARTREE, overlap,
             residual=residual*HARTREE,orthogonality,electrons=current.electrons,
             applications=rhf_application_counts(K,helmholtz,inner_helmholtz),
             seconds=(time_ns()-start)/1e9))
-        verbosity >= 1 && println(io,"RHF sweep ",iterations,"  E=",current.energy.total,
+        verbosity >= 1 && println(io,method," sweep ",iterations,"  E=",current.energy.total,
                                    "  ΔE=",delta,"  residual=",residual)
         verbosity == 2 && println(io,"  ",last(history))
         if !finite || !isfinite(residual)
@@ -185,14 +204,14 @@ function solve_rhf(h,states,initialization; strategy,maxiter,energy_tol,overlap_
     diagnostic_calls = 0
     if status in (:rank_loss,:nonfinite_step)
         before = K.applications.occupied_exchange
-        current = occupied_fock!(images,RestrictedFock(h,V,K,hartree))
+        current = occupied_fock!(images,F)
         diagnostic_calls = K.applications.occupied_exchange-before
         for j in eachindex(block)
             add_block_column!(images[j],block,current.lambda,j,-1)
         end
     end
     if status === :nonfinite
-        throw(ArgumentError("RHF Fock action or energy became nonfinite on sweep $iterations"))
+        throw(ArgumentError("$method effective Hamiltonian action or energy became nonfinite on sweep $iterations"))
     end
     spectrum = eigen(Hermitian((raw_lambda+raw_lambda')/2))
     # Rotate FΨ-ΨΛ while the original block is available. The small correction
@@ -214,7 +233,7 @@ function solve_rhf(h,states,initialization; strategy,maxiter,energy_tol,overlap_
             status = :unbound_candidates
         end
     end
-    energy = map(e -> e*HARTREE,current.energy)
+    energy = hartree_quantities(current.energy)
     diagnostics = (; strategy,orthogonality,electrons=current.electrons,skew=skew*HARTREE,
         residuals=residuals .* HARTREE,residual=LinearAlgebra.norm(residuals)*HARTREE,
         initialization,inner_history,fock_seconds,inner_seconds,diagnostic_calls,
@@ -222,10 +241,14 @@ function solve_rhf(h,states,initialization; strategy,maxiter,energy_tol,overlap_
         state_bytes=sizeof(eltype(ws.action))*length(grid)*length(block),
         workspace_bytes=8*sizeof(eltype(ws.action))*length(grid)+ws.product.bytes+ws.external.bytes,
         seconds=(time_ns()-start)/1e9)
-    verbosity >= 1 && println(io,"RHF finished after ",iterations," sweeps (",status,")")
+    verbosity >= 1 && println(io,method," finished after ",iterations," sweeps (",status,")")
     occupied = SlaterDeterminant(K.occupied,Val(:orthonormal))
-    return RHFResult(occupied,spectrum.values .* HARTREE,energy,status === :converged,
-                     status,iterations,history,diagnostics)
+    args = (occupied,spectrum.values .* HARTREE,energy,status === :converged,
+            status,iterations,history,diagnostics)
+    isnothing(functional) && return RHFResult(args...)
+    metadata = merge(xc_metadata(functional),(; mass_matrix=grid.mass_matrix,
+                     xc_quadrature,calculation_type=R))
+    return DFTResult(args...,metadata)
 end
 
 # Envelope times distinct tensor monomials in increasing total degree.
@@ -258,14 +281,18 @@ on each axis and is multiplied by independent low-degree monomials. Explicit
 `seeds` can select an accessible subspace. Initialization failures raise an
 error with the one-electron solver status.
 """
-function rhf(h::HamiltonOperator,n_electrons::Integer;grid,initial=:noninteracting,seeds=nothing,
+rhf(h::HamiltonOperator,n_electrons::Integer;kwargs...) =
+    initialized_scf(h,n_electrons,nothing;kwargs...)
+
+function initialized_scf(h,n_electrons,functional;grid,initial=:noninteracting,seeds=nothing,
              seed_width=0.2,initialization_options=(;),strategy::Symbol=:orbital_residual,
              maxiter::Int=200,energy_tol=1e-8,overlap_tol=1e-6,residual_tol=1e-6,
              shift=-1,damping=1,inner_options=(;),allow_inexact_inner=false,
              exterior_energy=0,verbosity::Int=1,io::IO=stderr,kwargs...)
+    method = isnothing(functional) ? "RHF" : "DFT"
     n_electrons > 0 && iseven(n_electrons) ||
-        throw(ArgumentError("RHF requires a positive even electron count"))
-    initial === :noninteracting || throw(ArgumentError("unknown RHF initialization"))
+        throw(ArgumentError("$method requires a positive even electron count"))
+    initial === :noninteracting || throw(ArgumentError("unknown $method initialization"))
     n = n_electrons÷2
     require_lobatto(grid)
     n <= length(grid) || throw(ArgumentError("too many occupied orbitals for the grid"))
@@ -284,16 +311,32 @@ function rhf(h::HamiltonOperator,n_electrons::Integer;grid,initial=:noninteracti
     guess = eigensolve(initial_h,guesses;options...)
     bound = all(e -> ustrip(HARTREE,e) < energy_parameter(exterior_energy,R),guess.energies)
     (guess.converged || guess.status === :unbound_candidates) && bound ||
-        throw(ArgumentError("noninteracting RHF initialization failed ($(guess.status))"))
+        throw(ArgumentError("noninteracting $method initialization failed ($(guess.status))"))
     initialization = (; status=guess.status,iterations=guess.iterations,energies=guess.energies,
         helmholtz=guess.diagnostics.helmholtz_applications,
         diagnostic_helmholtz=guess.diagnostics.helmholtz_applications -
                             last(guess.history).helmholtz_applications,
         seconds=(time_ns()-start)/1e9)
-    return solve_rhf(h,guess.states,initialization;strategy,maxiter,energy_tol,overlap_tol,residual_tol,
+    return restricted_scf(h,guess.states,initialization,functional;strategy,maxiter,energy_tol,overlap_tol,residual_tol,
                      shift,damping,inner_options,allow_inexact_inner,exterior_energy,verbosity,io,
                      kwargs...)
 end
+
+"""
+    dft(h, initial_states; functional, xc_quadrature=nothing, kwargs...)
+    dft(h, n_electrons; grid, functional, kwargs...)
+
+Solve restricted LDA, GGA or global hybrid GGA using the same solver options
+and bound-state conventions as `rhf`. An explicit initial block carries two
+electrons per orbital. The electron-count form initializes with `eigensolve`.
+"""
+dft(h::HamiltonOperator,states;functional,kwargs...) =
+    restricted_scf(h,states,nothing,resolve_xc(functional);kwargs...)
+
+dft(h::HamiltonOperator,state::QuantumState;kwargs...) = dft(h,(state,);kwargs...)
+
+dft(h::HamiltonOperator,n_electrons::Integer;functional,kwargs...) =
+    initialized_scf(h,n_electrons,resolve_xc(functional);kwargs...)
 
 # A single orbital is also an explicit two-electron seed.
 rhf(h::HamiltonOperator,state::QuantumState;kwargs...) = rhf(h,(state,);kwargs...)

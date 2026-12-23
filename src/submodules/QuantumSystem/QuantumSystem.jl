@@ -19,6 +19,7 @@ module QuantumSystem
     import SpecialFunctions: erf
     using SpecialFunctions: erfc
     using QuadGK: quadgk
+    import Libxc
     import ForwardDiff
     using ..HelmholtzKernel
 
@@ -31,6 +32,8 @@ module QuantumSystem
     export LaplaceOperator
     export LocalPotential, LocalPotentialWorkspace, apply_potential!, kinetic_expectation
     export projected_product, fock_operator, hf_energy_components
+    export XCFunctional, xc_metadata, evaluate_xc, xc_density, xc_energy, xc_operator
+    export dft, DFTResult, dft_energy_components, kohn_sham_operator
     export RHFResult, rhf, rhf_accuracy
     export EigensolveResult, eigensolve, orthonormalize!
     export QuantumState
@@ -69,6 +72,8 @@ module QuantumSystem
     include("utils.jl")
     include("electronic_structure.jl")
     include("solvers.jl")
+    include("xc-functional.jl")
+    include("xc-galerkin.jl")
     include("restricted-hf.jl")
     include("rhf-solver.jl")
     include("test-accuracy.jl")
