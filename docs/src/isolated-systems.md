@@ -18,6 +18,9 @@ from the neutral count. If both keywords are supplied, they must agree with
 `sum(Z) - charge`. Odd counts above one, periodicity and ghost centers are
 unsupported. Classical partial charges are ignored.
 
+For closed shells, the [restricted DFT solver](density-functional-theory.md)
+accepts the same grids, nuclear models, sources and initial orbital blocks.
+
 ## Examples
 
 Run `julia --project examples/isolated-electronic-structure.jl` from the package
