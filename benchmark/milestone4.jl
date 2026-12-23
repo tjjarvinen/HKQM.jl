@@ -19,6 +19,7 @@ function m4_case(id,system,family,parameter,bounds; n=5,q=8,metric=:exact,T=Floa
 end
 
 function m4_cases(preset)
+    preset == "refinement" && return m4_refinement_cases()
     preset in ("quick","representative","extended") || error("unknown preset $preset")
     jobs = [
         m4_case("h-gygi", "H", :gygi, 2., M4_H; shift=-.7),
@@ -81,6 +82,37 @@ function m4_cases(preset)
                     shift=-.7,n=7,q=14,tolerance=2e-8),
         ])
     end
+    return jobs
+end
+
+function m4_refinement_cases()
+    jobs = []
+    # The primary sweep retains its original damping, including stalled runs.
+    # These repeats use a smaller fixed step across each matched sequence.
+    for (name,bounds,shift) in (("H",M4_H,-.7),("He",M4_HE,-1.)),
+        (family,parameter) in ((:gygi,2.),(:harrison,.4),(:gaussian,.4))
+        Z = name == "H" ? 1 : 2
+        value = family === :gygi ? parameter : parameter/Z
+        id = "$(lowercase(name))-$family-damped"
+        coarse = filter(!iszero,bounds)
+        fine = sort(vcat(bounds,[-.5,.5]./Z))
+        for (factor,b,n) in (("h-coarse",coarse,5),("h-mid",bounds,5),("h-fine",fine,5),
+                              ("p-high",bounds,7))
+            push!(jobs,m4_case("$id-$factor",name,family,value,b;shift,n,damping=.24,maxiter=360))
+        end
+    end
+    append!(jobs,[
+        m4_case("h-gygi-a6-damped","H",:gygi,6.,sort(vcat(M4_H,[-.5,.5]));
+                shift=-.7,damping=.24,maxiter=350,q=12),
+        m4_case("h-gygi-a8-damped","H",:gygi,8.,sort(vcat(M4_H,[-.5,.5]));
+                shift=-.7,damping=.24,maxiter=350,q=12),
+        m4_case("h-high-accuracy-damped","H",:gygi,2.,[-12.,-8.,-3.,-1.,-.5,0.,.5,1.,3.,8.,12.];
+                shift=-.7,damping=.22,n=7,q=14,tolerance=2e-8,maxiter=400),
+        m4_case("h2-historical-width-damped","H2",:harrison,.26,M4_MOL;
+                shift=-.8,damping=.24,n=7,q=14,maxiter=350),
+        m4_case("h2-historical-refined-damped","H2",:harrison,.26,sort(vcat(M4_MOL,[-.7,.7]));
+                shift=-.8,damping=.2,n=7,q=16,maxiter=350),
+    ])
     return jobs
 end
 
@@ -399,10 +431,9 @@ end
 Append one TOML record per attempt, skip existing IDs when resuming, and
 invoke the callback after recording each result.
 """
-function milestone4_study(jobs;output,on_result=identity,resume=true)
+function milestone4_study(jobs;output,on_result=identity,resume=true,environment=m4_environment())
     existing = resume && isfile(output) ? get(TOML.parsefile(output),"run",[]) : []
     completed = Set(r["id"] for r in existing)
-    environment = m4_environment()
     open(output,resume ? "a" : "w") do io
         for job in jobs
             job.id in completed && continue

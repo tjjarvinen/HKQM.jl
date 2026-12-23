@@ -289,6 +289,12 @@ struct GaussianSource{P,Q,R} <: AtomicLocalField
 end
 
 (v::GaussianSource)(x::Real,y::Real,z::Real) = radial_energy(v.radial,v.q,distance²(v.center,x,y,z))
+"""
+    gaussian_charge_density(source, x, y, z)
+
+Return the signed source density in elementary charges per bohr cubed.
+Coordinates may be in bohr or Unitful lengths.
+"""
 function gaussian_charge_density(v::GaussianSource,x,y,z)
     c = v.radial.c
     s = (distance²(v.center,bohr_value(x),bohr_value(y),bohr_value(z))/c)/c
@@ -311,6 +317,10 @@ function gygi_orbital(n::Nucleus{P,<:GygiRadial},x,y,z) where P
     return Z*sqrt(Z)*exp(h)/sqrtpi(h)
 end
 
+struct LocalFields{F}
+    fields::F
+end
+
 """
     local_fields(fields...)
 
@@ -319,11 +329,16 @@ Sum atomic fields and arbitrary real local callables. When passed to
 stripped native grid coordinates. Other callables may return hartree
 numbers or Unitful energies. Direct calls use bohr numbers.
 """
-struct LocalFields{F}
-    fields::F
+function local_fields(fields...)
+    isempty(fields) && throw(ArgumentError("provide at least one local field"))
+    return LocalFields(fields)
 end
-local_fields(fields...) = LocalFields(fields)
 (f::LocalFields)(x,y,z) = sum(g -> potential_value(g(x,y,z),u"hartree"),f.fields)
+
+struct GridLocalFields{F}
+    field::F
+end
+(f::GridLocalFields)(x,y,z) = f.field(x,y,z)*u"hartree"
 
 struct GridAtomicField{F,T}
     field::F
@@ -332,7 +347,7 @@ end
 (f::GridAtomicField)(x,y,z) = f.field(x*f.to_bohr,y*f.to_bohr,z*f.to_bohr)*u"hartree"
 
 static_potential(::GridAtomicField) = true
-static_potential(v::LocalFields) = all(static_potential,v.fields)
+static_potential(v::GridLocalFields) = all(static_potential,v.field.fields)
 
 grid_potential(v::AtomicLocalField,grid) = bind_atomic_field(v,grid)
 
@@ -344,5 +359,5 @@ function bind_atomic_field(v,grid)
 end
 
 function grid_potential(v::LocalFields,grid)
-    return LocalFields(map(f -> grid_potential(f,grid),v.fields))
+    return GridLocalFields(LocalFields(map(f -> grid_potential(f,grid),v.fields)))
 end

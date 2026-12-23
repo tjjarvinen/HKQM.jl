@@ -146,8 +146,11 @@ end
         @test all(isfinite,(V*ψ).psi)
         @test braket(ψ,V,χ) ≈ conj(braket(χ,V,ψ))
         @test (adjoint(V)*ψ).psi ≈ (V*ψ).psi
+        @test (QuantumSystem.rhf_external(HamiltonOperator(V))*ψ).psi ≈ (V*ψ).psi
         vs = LocalPotential(local_fields(v,source);quadrature=16)
         @test (vs*χ).psi ≈ ((V*χ)+(LocalPotential(source;quadrature=16)*χ)).psi
+        vs_ev = LocalPotential(local_fields(v,source);quadrature=16,unit=u"eV")
+        @test uconvert(u"hartree",vs_ev*χ).psi ≈ (vs*χ).psi
         represented = LocalPotential(ScalarOperator(grid,map(r -> v((r .* u)...),grid);unit=u"hartree"))
         xval = ustrip(u"hartree",braket(ψ,V,ψ))
         discrete = ustrip(u"hartree",braket(ψ,represented,ψ))
@@ -220,4 +223,29 @@ end
                              merge(common,(;residual_tol=1f-3))...)
     @test h.solver.converged && eltype(only(h.solver.states).psi) === Float32
     @test ustrip(u"hartree",h.total_energy) ≈ -.5 atol=6e-4
+end
+
+include(joinpath(@__DIR__,"..","benchmark","milestone4.jl"))
+
+@testset "Milestone 4 measurement record" begin
+    job = m4_case("fixture","H",:gygi,2.,[-4.,0.,4.];n=3,q=5,maxiter=0)
+    seen = []
+    mktempdir() do directory
+        file = joinpath(directory,"runs.toml")
+        # The fixture fallback also works in a Pkg.test() checkout without Git.
+        record = milestone4_case(job;environment=Dict("fixture"=>true))
+        @test record["status"] == "maxiter"
+        @test record["unique_dof"] == 125
+        @test record["configuration"]["electron_count"] == 1
+        @test length(record["resolved_nuclei"]) == 1
+        @test !haskey(record,"diagnostics_error")
+        open(file,"w") do io
+            TOML.print(io,Dict("run"=>[record]))
+        end
+        reread = only(TOML.parsefile(file)["run"])
+        @test reread["E_total"] == record["E_total"]
+        milestone4_study([job];output=file,environment=Dict("fixture"=>true),
+                         on_result=r -> push!(seen,r["id"]))
+        @test isempty(seen) && length(TOML.parsefile(file)["run"]) == 1
+    end
 end
