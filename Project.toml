@@ -1,7 +1,7 @@
 name = "HKQM"
 uuid = "95871d0a-b0d4-4f82-9ec8-411977f2e218"
-authors = ["Teemu Järvinen and contributors"]
 version = "0.3.0-DEV"
+authors = ["Teemu Järvinen and contributors"]
 
 [deps]
 ArgCheck = "dce04be8-c92d-5529-be00-80e4d2c0e197"
@@ -29,16 +29,6 @@ TensorOperations = "6aa20fa7-93e2-5fca-9bc0-fbd0db3c71a2"
 Unitful = "1986cc42-f94f-5a68-af5c-568840ba703d"
 UnitfulAtomic = "a7773ee8-282e-5fa2-be4e-bd808c38a91a"
 
-#[weakdeps]
-#TensorOperations = "6aa20fa7-93e2-5fca-9bc0-fbd0db3c71a2"
-#Tullio = "bc48ee85-29a4-5162-ae0b-a64e1601d4bc"
-#cuTENSOR = "011b41b2-24ef-40a8-b3eb-fa098493e9e1"
-
-#[extensions]
-#TensorOperations_HKQM_ext = "TensorOperations"
-#TensorOperations_cuTENSOR_HKQM_ext = ["TensorOperations", "cuTENSOR"]
-#Tullio_HKQM_ext = "Tullio"
-
 [compat]
 ArgCheck = "2"
 AtomsBase = "0.5"
@@ -48,8 +38,9 @@ DelimitedFiles = "1"
 Distances = "0.10"
 FastGaussQuadrature = "0.4, 0.5, 1"
 ForwardDiff = "0.10"
-KernelAbstractions = "0.9"
 Interpolations = "0.15"
+KernelAbstractions = "0.9"
+OhMyThreads = "0.8"
 PeriodicTable = "1.0"
 PolynomialBases = "0.4"
 Polynomials = "1.1, 2.0, 3, 4"
@@ -59,7 +50,6 @@ Reexport = "0.2, 1.0"
 SpecialFunctions = "0.10, 1.0, 2"
 StaticArrays = "0.12, 1.0"
 TensorOperations = "5"
-#Tullio = "0.3"
 Unitful = "1.5"
 UnitfulAtomic = "1.0"
 julia = "1.9"
