@@ -162,6 +162,19 @@ function rhf_type(grid,prototype,V)
     return promote_type(T,kernel_calculation_type(prototype,grid.Ttensor,zero(real(zero(T)))))
 end
 
+struct RealLocalPotential{F}
+    field::F
+end
+
+function (f::RealLocalPotential)(x,y,z)
+    value = f.field(x,y,z)
+    isreal(value) || throw(ArgumentError("RHF external potential must be real"))
+    return real(value)
+end
+
+grid_potential(f::RealLocalPotential,grid) = RealLocalPotential(grid_potential(f.field,grid))
+static_potential(f::RealLocalPotential) = static_potential(f.field)
+
 function rhf_external(H)
     V = potential_operator(H.V)
     V isa LocalPotential || throw(ArgumentError("RHF requires a local external potential"))
@@ -171,11 +184,7 @@ function rhf_external(H)
         field = V.potential
         f = ScalarOperator(get_elementgrid(field),real.(field.vals);unit=unit(field))
     else
-        f = (x,y,z) -> begin
-            value = V.potential(x,y,z)
-            isreal(value) || throw(ArgumentError("RHF external potential must be real"))
-            real(value)
-        end
+        f = RealLocalPotential(V.potential)
     end
     return LocalPotential(f,unit(V),V.quadrature,V.batch_size,V.max_workspace_bytes)
 end

@@ -17,7 +17,9 @@ module QuantumSystem
     using Unitful
     using UnitfulAtomic
     import SpecialFunctions: erf
-    using SpecialFunctions: erf
+    using SpecialFunctions: erfc
+    using QuadGK: quadgk
+    import ForwardDiff
     using ..HelmholtzKernel
 
     export AbstractOperator
@@ -50,7 +52,10 @@ module QuantumSystem
     export hf_energy
     export ketbra
     export momentum_operator
-    export nuclear_potential_harrison_approximation
+    export Harrison, Gygi, GaussianNucleus, NuclearPotential, GaussianSource
+    export gaussian_charge_density, gygi_orbital, local_fields
+    export nuclear_repulsion, electronic_configuration, electronic_structure, IsolatedResult
+    export CartesianGaussian, gaussian_orbitals
     export normalize!
     export particle_in_box
     export position_operator
@@ -67,4 +72,6 @@ module QuantumSystem
     include("restricted-hf.jl")
     include("rhf-solver.jl")
     include("test-accuracy.jl")
+    include("nuclear-fields.jl")
+    include("isolated-systems.jl")
 end
