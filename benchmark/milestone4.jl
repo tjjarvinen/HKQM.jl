@@ -185,7 +185,7 @@ function m4_density!(row,grid,result)
     row["electron_integral"] = orth*population
     row["boundary_fraction"] = sum(real(braket(ψ,outer,ψ)) for ψ in orbitals)/population
     row["boundary_inner_faces_bohr"] = [lo,hi]
-    ρ = sum(abs2(ψ.psi) for ψ in orbitals)
+    ρ = sum(abs2.(ψ.psi) for ψ in orbitals)
     row["boundary_max_nodal_density"] = orth*maximum(ρ[I] for I in CartesianIndices(ρ) if in_outer(grid[Tuple(I)...]...))
 
     profiles = []
