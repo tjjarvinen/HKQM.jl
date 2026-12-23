@@ -6,7 +6,7 @@ using LinearAlgebra: norm
     # Reproduce the historical width with the corrected attractive radial model.
     c = cbrt(0.00435 * 1e-6 / 6^5)
     V = nuclear_potential_harrison_approximation(ceg, zeros(3)*u"bohr", "C";c)
-    r = norm(ceg[1,2,3,3,3,3])*ustrip(u"bohr",1u"Å")
+    r = norm(ceg[1,2,3,3,3,3])
     x = r/c
     ref = -6/c * (erf(x)/x + (exp(-x^2)+16exp(-4x^2))/(3sqrt(π)))
     @test V.vals[1,2,3,3,3,3] ≈ ref

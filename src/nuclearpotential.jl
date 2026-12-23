@@ -15,8 +15,8 @@ function nuclear_potential_harrison_approximation(ceg, r_atom::AbstractVector, a
     model = isnothing(c) ? Q.Harrison(;accuracy=precision) : Q.Harrison(;c)
     center = Q.bohr_center(r_atom)
     nucleus = Q.Nucleus(1,Z,center,Q.resolve_radial(model,Z,nothing))
-    scale = unit(ceg) == NoUnits ? 1 : ustrip(u"bohr",1*unit(ceg))
-    vals = map(r -> nucleus((r .* scale)...),ceg)
+    # The legacy six-index grid stores stripped bohr coordinates.
+    vals = map(r -> nucleus(r...),ceg)
     return ScalarOperator(ceg,vals;unit=u"hartree")
 end
 

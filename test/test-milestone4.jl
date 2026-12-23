@@ -168,7 +168,7 @@ end
         @test [a.psi for a in seeds] == [a.psi for a in gaussian_orbitals(grid,block)]
         @test_throws ArgumentError gaussian_orbitals(grid,(s,s))
     end
-    legacy = HKQM.ElementGridSymmetricBox(2.0u"bohr",2,4)
+    legacy = HKQM.ElementGridSymmetricBox(uconvert(u"Å",2.0u"bohr"),2,4)
     migrated = HKQM.nuclear_potential_harrison_approximation(legacy,zeros(3)u"bohr","H";c=.4)
     @test migrated.vals[1] ≈ NuclearPotential(h,Harrison(c=.4))(legacy[1,1,1,1,1,1]...)
 end
