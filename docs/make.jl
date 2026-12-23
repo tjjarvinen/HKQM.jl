@@ -22,6 +22,8 @@ makedocs(
         "Milestone 3 Results" => "milestone3-results.md",
         "Isolated Electronic Structure" => "isolated-systems.md",
         "Milestone 4 Results" => "milestone4-results.md",
+        "Restricted Density Functional Theory" => "density-functional-theory.md",
+        "Milestone 5 Results" => "milestone5-results.md",
         "Visualizing Wave Function" => "visualization.md",
         "Toroidal and Poloidal Currents" => "toroidal-poloidal.md"
     ]

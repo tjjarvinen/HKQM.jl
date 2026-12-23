@@ -314,7 +314,8 @@ end
 Run one configured isolated case. Return a serializable record, including
 the stop reason and partial energies for unconverged solver results.
 """
-function milestone4_case(job;environment=m4_environment(),diagnostics=true,interruption=nothing)
+function milestone4_case(job;environment=m4_environment(),diagnostics=true,interruption=nothing,
+                         functional=nothing,xc_quadrature=job.q)
     system = M4_SYSTEMS[job.system]
     T = job.T
     positions = [T.(r .+ job.translation) for r in system["coordinates"]]
@@ -351,6 +352,14 @@ function milestone4_case(job;environment=m4_environment(),diagnostics=true,inter
         "green_refinement"=>job.aux_refinement,
         "function_evaluation"=>"direct at quadrature nodes",
         "reference_candidates"=>["psi4-$(job.system)-cc-pV5Z"])
+    if !isnothing(functional)
+        row["method"] = "RKS"
+        row["functional_selector"] = string(functional)
+        row["xc_quadrature_nodes"] = xc_quadrature
+        row["xc_quadrature"] = "element Gauss–Legendre"
+        row["reference_candidates"] = ["psi4-$(job.system)-$functional-$basis-99x590"
+                                       for basis in ("cc-pVTZ","cc-pVQZ","cc-pV5Z")]
+    end
     if !isnothing(interruption)
         row["status"] = "time_budget"
         row["converged"] = false
@@ -397,8 +406,26 @@ function milestone4_case(job;environment=m4_environment(),diagnostics=true,inter
             row["initialization_residual_tol"] = init_options.residual_tol
             row["initialization_maxiter"] = init_options.maxiter
         end
-        solve = @timed electronic_structure(structure;grid,nuclear_potential=v,charge=config.charge,
-            initial_orbitals=initial.value,local_options=(;quadrature=job.q),options...,special...)
+        solve_method = isnothing(functional) ? electronic_structure : dft
+        xc_options = if isnothing(functional)
+            (;)
+        else
+            xc = XCFunctional(functional)
+            metadata = xc_metadata(xc)
+            row["libxc_wrapper"] = string(metadata.wrapper_version)
+            row["libxc_library"] = string(metadata.library_version)
+            row["xc_backend_type"] = string(metadata.backend_type)
+            row["exact_exchange_fraction"] = metadata.exact_exchange
+            row["xc_components"] = [Dict(
+                "identifier"=>string(c.identifier),"name"=>c.name,
+                "family"=>string(c.family),"kind"=>string(c.kind),
+                "derivatives"=>collect(c.derivatives),"flags"=>collect(string.(c.flags)),
+                "density_threshold"=>c.density_threshold,"sigma_threshold"=>c.sigma_threshold,
+            ) for c in metadata.components]
+            (; functional=xc,xc_quadrature)
+        end
+        solve = @timed solve_method(structure;grid,nuclear_potential=v,charge=config.charge,
+            initial_orbitals=initial.value,local_options=(;quadrature=job.q),options...,special...,xc_options...)
         r = solve.value
         solver = r.solver
         row["solve_seconds"] = solve.time
@@ -428,7 +455,7 @@ function milestone4_case(job;environment=m4_environment(),diagnostics=true,inter
                 job.family === :gygi && (row["analytic_smooth_E"] = row["analytic_point_E"])
             end
         else
-            row["energy_components"] = Dict(string(k)=>m4_energy(e) for (k,e) in pairs(solver.energy))
+            row["energy_components"] = Dict(string(k)=>m4_energy(e) for (k,e) in pairs(solver.energy) if !isnothing(e))
             row["fock_seconds"] = diag.fock_seconds
             row["nested_seconds"] = diag.inner_seconds
             row["applications"] = Dict(string(k)=>a for (k,a) in pairs(diag.applications))

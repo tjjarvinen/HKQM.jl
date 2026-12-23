@@ -29,3 +29,5 @@ include("test-milestone2-solver.jl")
 include("test-milestone3.jl")
 
 include("test-milestone4.jl")
+
+include("test-milestone5.jl")

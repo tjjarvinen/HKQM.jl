@@ -136,7 +136,7 @@ end
 
 """
 A result for an isolated AtomsBase geometry. `solver` is the underlying
-`EigensolveResult` or `RHFResult`, with its existing diagnostics and history.
+`EigensolveResult`, `RHFResult` or `DFTResult`, with its existing diagnostics and history.
 All three energy fields carry hartree units.
 """
 struct IsolatedResult{S,C,P,E,N,T}
@@ -163,11 +163,11 @@ end
 
 """
     electronic_structure(system; grid, nuclear_potential, charge, electron_count,
-                         initial_orbitals, initial=:gaussian, extra_potential,
+                         initial_orbitals, initial=:gaussian, functional=nothing, extra_potential,
                          sources=(), local_options=(;), kwargs...)
 
 Solve one electron with `eigensolve`, or a positive even occupation with
-`rhf`. Supply a 3D Lobatto grid and a nuclear model or resolved potential.
+`rhf` or `dft` when a functional is supplied. Supply a 3D Lobatto grid and a nuclear model or resolved potential.
 RHF also accepts `initial=:noninteracting`, using the same seeds for the
 initial one-electron solve. `initial_orbitals` overrides the Gaussian block.
 `local_options` go to `LocalPotential` and remaining solver controls go to
@@ -175,9 +175,10 @@ the selected solver. Static `sources` and `extra_potential` enter only the
 electron Hamiltonian.
 """
 function electronic_structure(system::AbstractSystem;grid,nuclear_potential,charge=nothing,
-                              electron_count=nothing,kwargs...)
+                              electron_count=nothing,functional=nothing,kwargs...)
     v,configuration = isolated_inputs(system,grid,nuclear_potential,charge,electron_count)
-    return solve_isolated(v,configuration,grid;kwargs...)
+    xc = isnothing(functional) ? nothing : resolve_xc(functional)
+    return solve_isolated(v,configuration,grid;functional=xc,kwargs...)
 end
 
 """
@@ -192,13 +193,30 @@ function rhf(system::AbstractSystem;grid,nuclear_potential,charge=nothing,electr
     return solve_isolated(v,configuration,grid;kwargs...)
 end
 
+"""
+    dft(system::AtomsBase.AbstractSystem; grid, nuclear_potential, functional, kwargs...)
+
+Solve a positive even electron count on an explicit Lobatto grid. Accepts the
+isolated geometry, nuclear model, initial orbitals and external-field controls
+of `electronic_structure`. The total includes point nuclear repulsion.
+"""
+function dft(system::AbstractSystem;grid,nuclear_potential,functional,charge=nothing,
+             electron_count=nothing,kwargs...)
+    v,configuration = isolated_inputs(system,grid,nuclear_potential,charge,electron_count)
+    configuration.occupation == 2 ||
+        throw(ArgumentError("restricted DFT requires a positive even electron count"))
+    return solve_isolated(v,configuration,grid;functional=resolve_xc(functional),kwargs...)
+end
+
 function solve_isolated(v,configuration,grid;initial_orbitals=nothing,initial=:gaussian,
                         extra_potential=nothing,sources=(),local_options=(;),
-                        initialization_options=(;),kwargs...)
+                        initialization_options=(;),functional=nothing,kwargs...)
     n = configuration.occupied_count
     one_electron = configuration.occupation == 1
+    one_electron && !isnothing(functional) &&
+        throw(ArgumentError("restricted DFT requires a positive even electron count"))
     initial in (:gaussian,:noninteracting) && !(one_electron && initial === :noninteracting) ||
-        throw(ArgumentError("noninteracting initialization is supported for RHF only"))
+        throw(ArgumentError("noninteracting initialization requires a closed shell"))
     all(s -> s isa GaussianSource,sources) || throw(ArgumentError("sources must be GaussianSource values"))
     fields = isnothing(extra_potential) ? (v,sources...) : (v,sources...,extra_potential)
     V = LocalPotential(local_fields(fields...);local_options...)
@@ -215,9 +233,21 @@ function solve_isolated(v,configuration,grid;initial_orbitals=nothing,initial=:g
     solver = if one_electron
         eigensolve(H,seeds;kwargs...)
     elseif initial === :noninteracting
-        rhf(H,configuration.electron_count;grid,seeds,initial,initialization_options,kwargs...)
+        initialized_scf(H,configuration.electron_count,functional;grid,seeds,initial,initialization_options,kwargs...)
     else
-        rhf(H,seeds;kwargs...)
+        restricted_scf(H,seeds,nothing,functional;kwargs...)
+    end
+    if solver isa DFTResult
+        energy = solver.energy
+        nuclear = if isempty(sources) && isnothing(extra_potential)
+            energy.external
+        else
+            attraction = LocalPotential(v;local_options...)
+            2sum(s -> real(braket(s,attraction*s)),solver.occupied)
+        end
+        parts = merge(energy,(; nuclear_attraction=nuclear,additional_external=energy.external-nuclear))
+        solver = DFTResult(solver.occupied,solver.energies,parts,solver.converged,solver.status,
+                           solver.iterations,solver.history,solver.diagnostics,solver.functional)
     end
     electronic = one_electron ? only(solver.energies) : solver.energy.total
     repulsion = nuclear_repulsion(v)

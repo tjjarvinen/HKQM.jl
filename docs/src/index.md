@@ -6,7 +6,10 @@ DocTestSetup = quote
 end
 ```
 
-Documentation for HKQM.jl
+Documentation for HKQM.jl. The [isolated-system guide](isolated-systems.md)
+covers the AtomsBase entry point, while the
+[restricted DFT guide](density-functional-theory.md) covers LDA, GGA,
+global hybrids, and fixed-state XC differentiation.
 
 ## Installation
 

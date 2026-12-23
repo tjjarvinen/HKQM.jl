@@ -141,11 +141,13 @@ struct RestrictedExchange{G,S,W,P,R} <: AbstractOperator{1}
     lock::ReentrantLock
 end
 
-struct RestrictedFock{H,V,K,A} <: AbstractHamiltonOperator
+struct RestrictedFock{H,V,K,A,X,R} <: AbstractHamiltonOperator
     h::H
     external::V
     exchange::K
     hartree::A
+    xc::X
+    exchange_fraction::R
 end
 
 get_elementgrid(K::RestrictedExchange) = K.grid
@@ -217,7 +219,7 @@ function exchange_operator(sd::SlaterDeterminant,i::Integer)
     return exchange_operator(sd)*sd[i]
 end
 
-function make_fock(h,V,K; hartree=similar(K.workspace.pair))
+function make_fock(h,V,K; hartree=similar(K.workspace.pair),functional=nothing,xc_plan=nothing)
     ws,grid = K.workspace,K.grid
     orbital_density!(hartree,ws.pair,grid,K.occupied,ws.product)
     if iszero(K.interaction)
@@ -227,7 +229,11 @@ function make_fock(h,V,K; hartree=similar(K.workspace.pair))
         rhf_poisson!(hartree,grid,ws.pair,ws)
         K.applications.hartree += 1
     end
-    return RestrictedFock(h,V,K,hartree)
+    xc = isnothing(functional) ? nothing :
+         xc_integrate(functional,K.occupied,grid,xc_plan,Val(true))
+    R = typeof(K.interaction)
+    fraction = isnothing(functional) ? one(R) : R(functional.exact_exchange)
+    return RestrictedFock(h,V,K,hartree,xc,fraction)
 end
 
 """
@@ -248,7 +254,7 @@ function exchange_pair!(ws,K,left,right)
 end
 
 function add_exchange!(out,K,src,ws,sign)
-    iszero(K.interaction) && return out
+    (iszero(K.interaction) || iszero(sign)) && return out
     for s in K.occupied
         exchange_pair!(ws,K,s.psi,src)
         K.applications.trial_exchange += 1
@@ -277,7 +283,15 @@ end
 
 function fock_action!(out,F,src,ws)
     add_local_fock!(out,F,src,ws)
-    return add_exchange!(out,F.exchange,src,ws,-1)
+    add_xc!(out,F.xc,src,ws)
+    return add_exchange!(out,F.exchange,src,ws,-F.exchange_fraction)
+end
+
+add_xc!(out,::Nothing,src,ws) = out
+function add_xc!(out,xc::XCOperator,src,ws)
+    xc_action!(ws.contribution,xc,src;scratch=first(ws.tensor))
+    out .+= ws.contribution
+    return out
 end
 
 function operator_workspace(K,V,src)
@@ -339,6 +353,7 @@ function occupied_fock!(images,F)
             represented_product!(ws.contribution,grid,F.hartree,s.psi,ws.product)
             out .+= 2 .* ws.contribution
         end
+        add_xc!(out,F.xc,s.psi,ws)
     end
     # Rebuild the inexpensive density for charge and Hartree energy while
     # retaining the single cached Hartree Poisson result.
@@ -347,7 +362,7 @@ function occupied_fock!(images,F)
     metric_action!(ws.metric,grid,ws.action,ws.tensor)
     electrons = 2checked_real(sum(ws.metric))
 
-    if !iszero(K.interaction)
+    if !iszero(K.interaction) && !iszero(F.exchange_fraction)
         for j in eachindex(states), i in 1:j
             left,right = states[i].psi,states[j].psi
             exchange_pair!(ws,K,left,right)
@@ -355,20 +370,28 @@ function occupied_fock!(images,F)
             pair_energy = checked_real(metric_dot(grid,ws.pair,ws.potential,ws.metric,ws.tensor))
             exchange -= (i == j ? 1 : 2)*pair_energy
             represented_product!(ws.contribution,grid,left,ws.potential,ws.product)
-            images[j] .-= ws.contribution
+            images[j] .-= F.exchange_fraction .* ws.contribution
             if i != j
                 represented_product!(ws.contribution,grid,ws.potential,right,ws.product,conj)
-                images[i] .-= ws.contribution
+                images[i] .-= F.exchange_fraction .* ws.contribution
             end
         end
     end
     kinetic *= 2
     external *= 2
-    total = kinetic+external+hartree+exchange
+    semilocal = isnothing(F.xc) ? zero(kinetic) : F.xc.energy
+    scaled_exchange = F.exchange_fraction*exchange
+    total = kinetic+external+hartree+semilocal+scaled_exchange
     block = [s.psi for s in states]
     lambda = block_overlaps!(ws,grid,block,images)
-    trace_energy = (kinetic+external)/2 + checked_real(sum(diag(lambda)),opnorm(lambda,Inf))
-    energy = (; kinetic,external,hartree,exchange,total,trace=trace_energy)
+    energy = if isnothing(F.xc)
+        trace = (kinetic+external)/2 + checked_real(sum(diag(lambda)),opnorm(lambda,Inf))
+        (; kinetic,external,hartree,exchange,total,trace)
+    else
+        (; kinetic,external,hartree,semilocal_xc=semilocal,
+           unscaled_exchange=iszero(F.exchange_fraction) ? nothing : exchange,
+           exchange=scaled_exchange,total)
+    end
     return (; lambda,energy,electrons)
 end
 
@@ -392,3 +415,44 @@ end
 
 hf_energy(sd::SlaterDeterminant,H::HamiltonOperator;kwargs...) =
     hf_energy_components(H,sd;kwargs...).total
+
+
+"""
+    kohn_sham_operator(h, occupied; functional, xc_quadrature=nothing, kwargs...)
+
+Construct the fixed restricted generalized Kohn–Sham operator for a metric-
+orthonormal `SlaterDeterminant`. Hartree and exchange use the existing product
+quadrature; `xc_quadrature` controls the semilocal weak operator.
+"""
+function kohn_sham_operator(h::HamiltonOperator,sd::SlaterDeterminant;
+                            functional,xc_quadrature=nothing,kwargs...)
+    xc = resolve_xc(functional)
+    check_dft_interaction(kwargs)
+    V = rhf_external(h)
+    K = checked_exchange(sd,V;kwargs...)
+    return make_fock(h,V,K;functional=xc,xc_plan=xc_rules(K.grid,xc_quadrature))
+end
+
+hartree_quantities(energy) = map(e -> isnothing(e) ? nothing : e*HARTREE,energy)
+
+"""
+    dft_energy_components(h, occupied; functional, xc_quadrature=nothing, kwargs...)
+
+Evaluate fixed-block restricted DFT electronic energies in hartrees.
+`semilocal_xc` is the Libxc integral, `exchange` is scaled exact exchange,
+and `unscaled_exchange` is missing (`nothing`) for pure semilocal DFT.
+"""
+function dft_energy_components(h::HamiltonOperator,sd::SlaterDeterminant;kwargs...)
+    F = kohn_sham_operator(h,sd;kwargs...)
+    images = [similar(F.hartree) for _ in sd]
+    return hartree_quantities(occupied_fock!(images,F).energy)
+end
+
+resolve_xc(xc::XCFunctional) = xc
+resolve_xc(identifier) = XCFunctional(identifier)
+
+function check_dft_interaction(options)
+    get(options,:interaction_scale,1) == 1 ||
+        throw(ArgumentError("DFT requires the standard full-strength Coulomb interaction"))
+    return nothing
+end

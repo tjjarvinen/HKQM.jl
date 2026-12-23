@@ -26,8 +26,13 @@ with an explicit grid and a Harrison, Gygi or Gaussian nuclear model. See the
 [isolated-system guide](docs/src/isolated-systems.md),
 [runnable H and H₂ example](examples/isolated-electronic-structure.jl), and
 [Milestone 4 results](docs/src/milestone4-results.md).
-DFT, magnetic response and GPU execution remain development areas. The
-existing top-level APIs are available for legacy workflows.
+Spin-restricted LDA, GGA and global hybrid-GGA use Libxc with the same SCF
+strategies. The fixed-state API exposes semilocal energy, weak potential
+actions and ForwardDiff derivatives through third order where the loaded
+Libxc supports them. See the [DFT guide](docs/src/density-functional-theory.md),
+[He and H₂ example](examples/isolated-dft.jl) and
+[Milestone 5 results](docs/src/milestone5-results.md). Magnetic response
+and GPU execution remain development areas.
 
 ## Background
 
