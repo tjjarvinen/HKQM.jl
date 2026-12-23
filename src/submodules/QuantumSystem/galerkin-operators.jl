@@ -28,7 +28,8 @@ end
     LocalPotential(field::ScalarOperator; kwargs...)
 
 A local multiplication operator. The callable receives three stripped native
-coordinates and can return a number in `unit` or a Unitful value. Use a single
+coordinates and can return a number in `unit` or a Unitful value. Resolved
+atomic fields receive bohr regardless of grid units. Use a single
 callable for pointwise products of functions. Multiplying two operators
 composes their projected actions. A numerical field is interpolated from the
 original elements. Exact projection uses per-element Gauss–Legendre quadrature
@@ -65,9 +66,15 @@ get_elementgrid(op::LocalPotential) = op.potential isa ScalarOperator ?
     get_elementgrid(op.potential) : missing
 Base.size(op::LocalPotential) = ismissing(get_elementgrid(op)) ? missing : size(get_elementgrid(op))
 
+struct ConjugatedPotential{F}
+    field::F
+end
+(f::ConjugatedPotential)(x,y,z) = conj(f.field(x,y,z))
+grid_potential(f::ConjugatedPotential,grid) = ConjugatedPotential(grid_potential(f.field,grid))
+
 function Base.adjoint(op::LocalPotential)
     f = op.potential isa ScalarOperator ? map(conj,op.potential) :
-        (x,y,z) -> conj(op.potential(x,y,z))
+        ConjugatedPotential(op.potential)
     return LocalPotential(f,unit(op),op.quadrature,op.batch_size,op.max_workspace_bytes)
 end
 
@@ -101,12 +108,14 @@ struct PotentialLane{V}
     field::V
 end
 
-struct LocalPotentialWorkspace{T,P,G,A,L,V}
+struct LocalPotentialWorkspace{T,P,P2,G,A,L,V,F}
     operator::P
+    bound_operator::P2
     grid::G
     axes::A
     lanes::L
     projection::V
+    samples::F
     bytes::Int
     calculation_type::Type{T}
 end
@@ -114,8 +123,12 @@ end
 potential_counts(op) = op.quadrature isa Integer ? ntuple(_ -> op.quadrature,3) :
     isnothing(op.quadrature) ? (nothing,nothing,nothing) : Tuple(op.quadrature)
 
+grid_potential(f,grid) = f
+static_potential(f) = false
+static_potential(f::ConjugatedPotential) = static_potential(f.field)
+
 function potential_type(op,grid)
-    f = op.potential
+    f = grid_potential(op.potential,grid)
     if f isa ScalarOperator
         check_grid(grid,get_elementgrid(f))
         return eltype(f.vals)
@@ -147,7 +160,19 @@ function LocalPotentialWorkspace(op::LocalPotential,grid::ElementGridArray,sourc
     T = isnothing(calculation_type) ?
         float(promote_type(eltype(source),eltype(grid.weights),potential_type(op,grid))) :
         calculation_type
-    grid.mass_matrix === :lumped && return LocalPotentialWorkspace(op,grid,nothing,nothing,nothing,0,T)
+    f = grid_potential(op.potential,grid)
+    bound = LocalPotential(f,unit(op),op.quadrature,op.batch_size,op.max_workspace_bytes)
+    B = static_potential(f) ? potential_type(op,grid) : Nothing
+    if grid.mass_matrix === :lumped
+        bytes = isbitstype(B) ? length(grid)*sizeof(B) : 0
+        samples = if B !== Nothing && isbitstype(B) && bytes <= op.max_workspace_bytes
+            map(r -> potential_value(f(r...),unit(op)),grid)
+        else
+            nothing
+        end
+        return LocalPotentialWorkspace(op,bound,grid,nothing,nothing,nothing,samples,
+                                       isnothing(samples) ? 0 : bytes,T)
+    end
     counts = potential_counts(op)
     spatial = Tuple(grid.elements)
     sizes = map(spatial,counts) do axis,count
@@ -176,7 +201,19 @@ function LocalPotentialWorkspace(op::LocalPotential,grid::ElementGridArray,sourc
         size(projection) == size(source) || throw(DimensionMismatch("projection scratch shape"))
         eltype(projection) === T || throw(ArgumentError("projection scratch element type"))
     end
-    return LocalPotentialWorkspace(op,grid,rules,buffers,projection,bytes,T)
+    sample_bytes = isbitstype(B) ? prod(axis -> sum(last,axis),sizes)*sizeof(promote_type(B,eltype(grid.weights))) : 0
+    samples = if B !== Nothing && isbitstype(B) && sample_bytes <= op.max_workspace_bytes-bytes
+        map(CartesianIndices(map(length,rules))) do e
+            x,y,z = ntuple(i -> rules[i][e[i]],3)
+            [potential_value(f(xᵢ,yⱼ,zₖ),unit(op))*wx*wy*wz
+             for (xᵢ,wx) in zip(x.nodes,x.weights), (yⱼ,wy) in zip(y.nodes,y.weights),
+                 (zₖ,wz) in zip(z.nodes,z.weights)]
+        end
+    else
+        nothing
+    end
+    return LocalPotentialWorkspace(op,bound,grid,rules,buffers,projection,samples,
+                                   bytes+(isnothing(samples) ? 0 : sample_bytes),T)
 end
 
 local_buffer(buffer, dims...) = reshape(view(buffer,1:prod(dims)),dims)
@@ -191,7 +228,7 @@ function interpolate_element!(values, source, Q, lane)
     return contract_x!(values,y,Q[1])
 end
 
-function element_load!(lane, pot, src, rules, field_transform)
+function element_load!(lane, pot, src, rules, field_transform, samples)
     Q = map(r -> r.Q,rules)
     q = map(x -> size(x,1),Q)
     n = map(x -> size(x,2),Q)
@@ -199,7 +236,9 @@ function element_load!(lane, pot, src, rules, field_transform)
     weights = map(r -> r.weights,rules)
     values = local_buffer(lane.values,q...)
     interpolate_element!(values,view(src,inds...),Q,lane)
-    if pot.potential isa ScalarOperator
+    if !isnothing(samples)
+        values .*= samples
+    elseif pot.potential isa ScalarOperator
         field = local_buffer(lane.field,q...)
         interpolate_element!(field,view(pot.potential.vals,inds...),Q,lane)
         for k in axes(values,3), j in axes(values,2), i in axes(values,1)
@@ -252,8 +291,12 @@ function apply_potential!(out,op::LocalPotential,grid,src,ws::LocalPotentialWork
     check_destination(out,ws.calculation_type)
     promote_type(ws.calculation_type,eltype(src)) === ws.calculation_type ||
         throw(ArgumentError("potential workspace cannot hold the source coefficient type"))
-    isnothing(ws.lanes) && return lumped_potential!(out,op,grid,src)
-    return exact_potential!(out,op,grid,src,ws)
+    if isnothing(ws.lanes)
+        isnothing(ws.samples) && return lumped_potential!(out,ws.bound_operator,grid,src)
+        out .= ws.samples .* src
+        return out
+    end
+    return exact_potential!(out,ws.bound_operator,grid,src,ws)
 end
 
 function exact_potential!(out,op,grid,src,ws,field_transform=identity)
@@ -264,7 +307,8 @@ function exact_potential!(out,op,grid,src,ws,field_transform=identity)
         for lane in 1:count
             i,j,k = Tuple(elements[start+lane-1])
             rules = (ws.axes[1][i],ws.axes[2][j],ws.axes[3][k])
-            element_load!(ws.lanes[lane],op,src,rules,field_transform)
+            samples = isnothing(ws.samples) ? nothing : ws.samples[i,j,k]
+            element_load!(ws.lanes[lane],op,src,rules,field_transform,samples)
         end
         # Serial scatter sums each element's contribution at shared nodes.
         for lane in 1:count

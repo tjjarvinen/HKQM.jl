@@ -1,0 +1,82 @@
+# The Hartree–Fock tables give signed smooth-minus-point differences.
+# Uncertainty is the reporting resolution, not an independently proven bound.
+[[helfem]]
+system_id = "He"
+a = 1.0
+table = "S1 and S2"
+point_total = -2.8616800
+delta_total = -0.0088312
+point_orbitals = [-0.9180]
+delta_orbitals = [-0.0052]
+point_radial_maxima = [0.569145]
+delta_radial_maxima = [-0.016784]
+
+[[helfem]]
+system_id = "He"
+a = 2.0
+table = "S1 and S2"
+point_total = -2.8616800
+delta_total = -0.0006190
+point_orbitals = [-0.9180]
+delta_orbitals = [-0.0003]
+point_radial_maxima = [0.569145]
+delta_radial_maxima = [-0.002700]
+
+[[helfem]]
+system_id = "Be"
+a = 2.0
+table = "S9 and S10"
+point_total = -14.5730232
+delta_total = -0.0019684
+point_orbitals = [-4.7327, -0.3093]
+delta_orbitals = [-0.0015, 0.0000]
+point_radial_maxima = [0.267051, 2.050591]
+delta_radial_maxima = [-0.001723, -0.000197]
+
+[[helfem]]
+system_id = "Ne"
+a = 2.0
+table = "S17 and S18"
+point_total = -128.5470981
+delta_total = -0.0004377
+point_orbitals = [-32.7724, -1.9304, -0.8504]
+delta_orbitals = [-0.0087, -0.0006, 0.0002]
+point_radial_maxima = [0.102961, 0.682866, 0.634034]
+delta_radial_maxima = [-0.000767, -0.000016, 0.000218]
+degeneracies = [1, 1, 3]
+
+[sources.helfem]
+doi = "10.1021/acs.jctc.3c00530"
+supporting_doi = "10.1021/acs.jctc.3c00530.s001"
+figure_url = "https://doi.org/10.1021/acs.jctc.3c00530.s001"
+total_uncertainty_hartree = 1e-7
+orbital_uncertainty_hartree = 1e-4
+radial_maximum_uncertainty_bohr = 1e-6
+
+[sources.yanai]
+doi = "10.1063/1.1768161"
+location = "Section III, page 2869, following Eq. 20"
+system_id = "H2"
+bond_bohr = 1.4
+c_bohr = 0.26
+reported_absolute_smoothing_error_hartree = 0.0001
+
+[sources.sundholm]
+url = "https://qcri.or.jp/lab/wp-content/uploads/2011/07/r041.pdf"
+location = "Nakatsuji 2005, Table 3, numerical Hartree–Fock entry attributed to Sundholm"
+system_id = "H2"
+bond_bohr = 1.4
+point_total = -1.133629573
+reporting_resolution_hartree = 1e-9
+
+[sources.solala]
+doi = "10.1063/1.4976557"
+url = "https://helda.helsinki.fi/server/api/core/bitstreams/44bed343-dcc4-49dd-b5ad-c3614f566f2c/content"
+location = "Table I and Section VII"
+system_id = "H2"
+model = "point Coulomb, bubbles and cube"
+bond_bohr = 1.4
+cube_spacing_bohr = 0.05
+total_hartree = -1.133629272
+extrapolated_total_hartree = -1.133629609
+cited_point_total_hartree = -1.133629571

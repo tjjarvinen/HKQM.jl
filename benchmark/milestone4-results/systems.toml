@@ -1,0 +1,61 @@
+# All Cartesian coordinates are in bohr, without any recentering.
+[H]
+symbols = ["H"]
+Z = [1]
+coordinates = [[0.0, 0.0, 0.0]]
+charge = 0
+
+["He+"]
+symbols = ["He"]
+Z = [2]
+coordinates = [[0.0, 0.0, 0.0]]
+charge = 1
+
+[He]
+symbols = ["He"]
+Z = [2]
+coordinates = [[0.0, 0.0, 0.0]]
+charge = 0
+
+["Li+"]
+symbols = ["Li"]
+Z = [3]
+coordinates = [[0.0, 0.0, 0.0]]
+charge = 1
+
+[Be]
+symbols = ["Be"]
+Z = [4]
+coordinates = [[0.0, 0.0, 0.0]]
+charge = 0
+
+[Ne]
+symbols = ["Ne"]
+Z = [10]
+coordinates = [[0.0, 0.0, 0.0]]
+charge = 0
+
+["H2+"]
+symbols = ["H", "H"]
+Z = [1, 1]
+coordinates = [[0.0, 0.0, -0.7], [0.0, 0.0, 0.7]]
+charge = 1
+
+[H2]
+symbols = ["H", "H"]
+Z = [1, 1]
+coordinates = [[0.0, 0.0, -0.7], [0.0, 0.0, 0.7]]
+charge = 0
+
+["HeH+"]
+symbols = ["He", "H"]
+Z = [2, 1]
+coordinates = [[0.0, 0.0, -0.73], [0.0, 0.0, 0.73]]
+charge = 1
+
+[H2O]
+symbols = ["O", "H", "H"]
+Z = [8, 1, 1]
+# 0.9572 Å and 104.52°, xz plane; bohr = 0.529177210903 Å.
+coordinates = [[0.0, 0.0, 0.0], [1.430428808474167, 0.0, 1.107157044080814], [-1.430428808474167, 0.0, 1.107157044080814]]
+charge = 0

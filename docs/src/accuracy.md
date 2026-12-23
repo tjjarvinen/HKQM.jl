@@ -80,3 +80,18 @@ HelmholtzTensorCombination
 
 To overload the default tensor for calculations you need to create (=redefine) `optimal_coulomb_tranformation`
 function that returns `HelmholtzTensor`.
+
+## Isolated atoms and molecules
+
+The Milestone 4 driver can run a single case or a controlled study with an
+explicit Lobatto basis. Radial mathematics, same-model error and
+point-nucleus comparisons have separate checks.
+
+```sh
+julia --project benchmark/milestone4.jl potentials /tmp/radial-checks.toml
+julia --project benchmark/milestone4.jl quick /tmp/isolated-quick.toml
+julia --project benchmark/milestone4.jl extended /tmp/hydrogen.toml h-gygi
+```
+
+See the [isolated-system interface](isolated-systems.md) and
+[Milestone 4 results](milestone4-results.md) for reproduction and interpretation.

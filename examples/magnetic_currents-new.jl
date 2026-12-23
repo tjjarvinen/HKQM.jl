@@ -5,8 +5,7 @@ using AtomsBase
 include(joinpath(pkgdir(HKQM), "examples", "visualize_wave_function.jl"))
 
 
-eg = HKQM.HelmholtzKernel.ElementGridVectorLegendre(2.5u"Å", 4, 32)
-nceg = HKQM.HelmholtzKernel.ElementGridArray(eg,eg,eg)
+nceg = HKQM.HelmholtzKernel.ElementGridSymmetricBox(5.0u"Å",4,7;mass_matrix=:lumped)
 
 # Positions of Hydrogen atoms
 r₁ = [0.37, 0., 0.] .* 1u"Å"
@@ -15,8 +14,9 @@ r₂ = [-0.37, 0., 0.] .* 1u"Å"
 sys = isolated_system( [Atom(:H,r₁), Atom(:H,r₂)])
 
 
-# Nunclear potential
-NV = HKQM.QuantumSystem.nuclear_potential_harrison_approximation(nceg, sys)
+# Nuclear attraction in the modern local-operator interface
+QS = HKQM.QuantumSystem
+NV = QS.LocalPotential(QS.NuclearPotential(sys,QS.Harrison(c=0.26u"bohr")))
 
 NH = HKQM.QuantumSystem.HamiltonOperator(NV)
 

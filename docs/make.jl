@@ -20,6 +20,8 @@ makedocs(
         "Milestone 2 Results" => "milestone2-results.md",
         "Restricted Hartree–Fock" => "hartree-fock.md",
         "Milestone 3 Results" => "milestone3-results.md",
+        "Isolated Electronic Structure" => "isolated-systems.md",
+        "Milestone 4 Results" => "milestone4-results.md",
         "Visualizing Wave Function" => "visualization.md",
         "Toroidal and Poloidal Currents" => "toroidal-poloidal.md"
     ]

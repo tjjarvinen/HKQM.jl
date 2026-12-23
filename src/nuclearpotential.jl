@@ -1,44 +1,24 @@
-## Approximate PotentialTensor
-
-
 """
-    nuclear_potential_harrison_approximation(args; kwargs)
+    nuclear_potential_harrison_approximation(grid, position, symbol; precision=1e-6, c=nothing)
 
-Calculates Harrison style nuclear potential.
-See [J. Chem. Phys. 121, 11587 (2004)](https://doi.org/10.1063/1.1791051)
-for reference.
-
-# Args
-- `ceg`                       : Element grid used in calculation
-- `r_atom::AbstractVector`    : Location of nucleus
-- `atom_name::String`         : Atom symbol H, O, Na, etc.
-
-# Kwargs
-- `electron_charge=-1u"e_au"`   : Electron charge in further calculations
-- `precision=1E-6`              : Desired precision
+Compatibility entry point for the legacy sampled scalar operator. The
+modern attractive Harrison kernel is used, with `precision` interpreted
+as a per-nucleus empirical scale in hartree. Supply `c` in bohr or as a
+Unitful length to reproduce an explicit width.
 """
-function nuclear_potential_harrison_approximation(
-        ceg,
-        r_atom::AbstractVector,
-        atom_name::String;
-        electron_charge=-1u"e_au",
-        precision=1E-6
-    )
-    @argcheck length(r_atom) == 3
+function nuclear_potential_harrison_approximation(ceg, r_atom::AbstractVector, atom_name::String;
+        electron_charge=-1u"e_au", precision=1e-6, c=nothing)
+    austrip(electron_charge) == -1 ||
+        throw(ArgumentError("this legacy attraction operator requires the electron charge −1"))
+    Q = QuantumSystem
     Z = elements[Symbol(atom_name)].number
-    # Harrison's special term for scaling the potential
-    # to desired accuracy
-    c_param = cbrt( 0.00435 * precision / Z^5 )
-
-    rr = position_operator(ceg) - r_atom
-    # These two dont have unit
-    r² = ( rr ⋅ rr ) / (c_param*u"bohr")^2 |> auconvert  
-    r  = sqrt(r²) + 1E-10  # Make sure that no zero division
-
-    U = erf(r)/r + 1/(3*√π) * ( exp(-r²) + 16exp(-4r²) )
-    return 1u"hartree" / c_param * (Z * austrip(electron_charge) ) * U
+    model = isnothing(c) ? Q.Harrison(;accuracy=precision) : Q.Harrison(;c)
+    center = Q.bohr_center(r_atom)
+    nucleus = Q.Nucleus(1,Z,center,Q.resolve_radial(model,Z,nothing))
+    # The legacy six-index grid stores stripped bohr coordinates.
+    vals = map(r -> nucleus(r...),ceg)
+    return ScalarOperator(ceg,vals;unit=u"hartree")
 end
-
 
 ## Tensors
 
