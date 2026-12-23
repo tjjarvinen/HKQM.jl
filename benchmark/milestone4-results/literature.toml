@@ -68,3 +68,15 @@ system_id = "H2"
 bond_bohr = 1.4
 point_total = -1.133629573
 reporting_resolution_hartree = 1e-9
+
+[sources.solala]
+doi = "10.1063/1.4976557"
+url = "https://helda.helsinki.fi/server/api/core/bitstreams/44bed343-dcc4-49dd-b5ad-c3614f566f2c/content"
+location = "Table I and Section VII"
+system_id = "H2"
+model = "point Coulomb, bubbles and cube"
+bond_bohr = 1.4
+cube_spacing_bohr = 0.05
+total_hartree = -1.133629272
+extrapolated_total_hartree = -1.133629609
+cited_point_total_hartree = -1.133629571

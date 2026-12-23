@@ -7,7 +7,6 @@ import tempfile
 import tomllib
 
 import numpy as np
-import psi4
 
 
 def probe_points(system):
@@ -19,7 +18,7 @@ def probe_points(system):
                 yield index, axis + 1, radius, point
 
 
-def reference(system, basis, options):
+def reference(psi4, system, basis, options):
     electrons = sum(system["Z"]) - system["charge"]
     one = electrons == 1
     geometry = [f'{system["charge"]} {2 if one else 1}', "units bohr",
@@ -87,10 +86,12 @@ def main():
     options = dict(scf_type="direct", scf__df_scf_guess=False, ints_tolerance=1e-12,
                    e_convergence=1e-11, d_convergence=1e-10, maxiter=150,
                    fail_on_maxiter=True)
-    psi4.set_num_threads(1)
-    psi4.set_memory("1 GB")
     output = args.output.resolve()
     with tempfile.TemporaryDirectory(prefix="hkqm-psi4-") as scratch, chdir(scratch):
+        import psi4
+
+        psi4.set_num_threads(1)
+        psi4.set_memory("1 GB")
         psi4.core.IOManager.shared_object().set_default_path(scratch)
         psi4.set_output_file(str(Path(scratch)/"psi4.log"), False)
         with output.open("w") as stream:
@@ -102,7 +103,7 @@ def main():
                                model="point Coulomb", options=options, threads=1,
                                psi4_version=psi4.__version__, geometry=system)
                     try:
-                        row.update(reference(system, basis, options))
+                        row.update(reference(psi4, system, basis, options))
                         row["successive_delta"] = None if last is None else row["E_total"]-last
                         last = row["E_total"]
                     except Exception as exc:

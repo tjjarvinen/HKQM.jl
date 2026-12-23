@@ -1,0 +1,305 @@
+system_id,family,Z_max,observable,target,result,id,unique_dof,solve_seconds,absolute_error,smoothing_length_bohr
+Be,gygi,4,point_delta,0.01,reached,be-gygi,29791,11.10963509,0.003778435079453857,0.125
+Be,gygi,4,point_delta,0.001,not reached,,,,,
+Be,gygi,4,point_delta,0.0001,not reached,,,,,
+Be,gygi,4,point_delta,1e-05,not reached,,,,,
+Be,gygi,4,point_delta,1e-06,not reached,,,,,
+Be,gygi,4,smooth_delta,0.01,reached,be-gygi,29791,11.10963509,0.005746835079454726,0.125
+Be,gygi,4,smooth_delta,0.001,reached,be-gygi-refined,68921,30.523189048,5.839174914257228e-06,0.125
+Be,gygi,4,smooth_delta,0.0001,reached,be-gygi-refined,68921,30.523189048,5.839174914257228e-06,0.125
+Be,gygi,4,smooth_delta,1e-05,reached,be-gygi-refined,68921,30.523189048,5.839174914257228e-06,0.125
+Be,gygi,4,smooth_delta,1e-06,not reached,,,,,
+Be,gygi,4,smooth_overlap_deficit,0.001,unresolved,,,,,
+Be,gygi,4,smooth_overlap_deficit,0.0001,unresolved,,,,,
+Be,gygi,4,smooth_overlap_deficit,1e-05,unresolved,,,,,
+Be,gygi,4,smooth_valence_density_relative_l2,0.05,unresolved,,,,,
+Be,gygi,4,smooth_valence_density_relative_l2,0.02,unresolved,,,,,
+Be,gygi,4,smooth_valence_density_relative_l2,0.01,unresolved,,,,,
+Be,gygi,4,smooth_valence_density_gradient_relative_l2,0.1,unresolved,,,,,
+Be,gygi,4,smooth_valence_density_gradient_relative_l2,0.05,unresolved,,,,,
+Be,gygi,4,smooth_valence_density_gradient_relative_l2,0.02,unresolved,,,,,
+Be,harrison,4,point_delta,0.01,not reached,,,,,
+Be,harrison,4,point_delta,0.001,not reached,,,,,
+Be,harrison,4,point_delta,0.0001,not reached,,,,,
+Be,harrison,4,point_delta,1e-05,not reached,,,,,
+Be,harrison,4,point_delta,1e-06,not reached,,,,,
+Be,harrison,4,smooth_delta,0.01,unresolved,,,,,
+Be,harrison,4,smooth_delta,0.001,unresolved,,,,,
+Be,harrison,4,smooth_delta,0.0001,unresolved,,,,,
+Be,harrison,4,smooth_delta,1e-05,unresolved,,,,,
+Be,harrison,4,smooth_delta,1e-06,unresolved,,,,,
+Be,harrison,4,smooth_overlap_deficit,0.001,unresolved,,,,,
+Be,harrison,4,smooth_overlap_deficit,0.0001,unresolved,,,,,
+Be,harrison,4,smooth_overlap_deficit,1e-05,unresolved,,,,,
+Be,harrison,4,smooth_valence_density_relative_l2,0.05,unresolved,,,,,
+Be,harrison,4,smooth_valence_density_relative_l2,0.02,unresolved,,,,,
+Be,harrison,4,smooth_valence_density_relative_l2,0.01,unresolved,,,,,
+Be,harrison,4,smooth_valence_density_gradient_relative_l2,0.1,unresolved,,,,,
+Be,harrison,4,smooth_valence_density_gradient_relative_l2,0.05,unresolved,,,,,
+Be,harrison,4,smooth_valence_density_gradient_relative_l2,0.02,unresolved,,,,,
+H,gaussian,1,point_delta,0.01,not reached,,,,,
+H,gaussian,1,point_delta,0.001,not reached,,,,,
+H,gaussian,1,point_delta,0.0001,not reached,,,,,
+H,gaussian,1,point_delta,1e-05,not reached,,,,,
+H,gaussian,1,point_delta,1e-06,not reached,,,,,
+H,gaussian,1,smooth_delta,0.01,reached,h-gaussian-p-low,6859,0.123254326,0.00024130626249474485,0.4
+H,gaussian,1,smooth_delta,0.001,reached,h-gaussian-p-low,6859,0.123254326,0.00024130626249474485,0.4
+H,gaussian,1,smooth_delta,0.0001,reached,h-gaussian,15625,1.993960722,1.0585583045119584e-06,0.4
+H,gaussian,1,smooth_delta,1e-05,reached,h-gaussian,15625,1.993960722,1.0585583045119584e-06,0.4
+H,gaussian,1,smooth_delta,1e-06,not reached,,,,,
+H,gaussian,1,smooth_overlap_deficit,0.001,unresolved,,,,,
+H,gaussian,1,smooth_overlap_deficit,0.0001,unresolved,,,,,
+H,gaussian,1,smooth_overlap_deficit,1e-05,unresolved,,,,,
+H,gaussian,1,smooth_valence_density_relative_l2,0.05,unresolved,,,,,
+H,gaussian,1,smooth_valence_density_relative_l2,0.02,unresolved,,,,,
+H,gaussian,1,smooth_valence_density_relative_l2,0.01,unresolved,,,,,
+H,gaussian,1,smooth_valence_density_gradient_relative_l2,0.1,unresolved,,,,,
+H,gaussian,1,smooth_valence_density_gradient_relative_l2,0.05,unresolved,,,,,
+H,gaussian,1,smooth_valence_density_gradient_relative_l2,0.02,unresolved,,,,,
+H,gygi,1,point_delta,0.01,reached,h-gygi-p-low,6859,0.090243823,0.0008729242901804324,0.5
+H,gygi,1,point_delta,0.001,reached,h-gygi-p-low,6859,0.090243823,0.0008729242901804324,0.5
+H,gygi,1,point_delta,0.0001,reached,h-fp32,15625,7.034572007,3.081560134887695e-05,0.5
+H,gygi,1,point_delta,1e-05,reached,h-gygi-damped-p-high,50653,2.298217003,4.98883965704966e-06,0.5
+H,gygi,1,point_delta,1e-06,reached,h-high-accuracy-damped,226981,140.15218182,2.989277508858024e-08,0.5
+H,gygi,1,smooth_delta,0.01,reached,h-gygi-p-low,6859,0.090243823,0.0008729242901804324,0.5
+H,gygi,1,smooth_delta,0.001,reached,h-gygi-p-low,6859,0.090243823,0.0008729242901804324,0.5
+H,gygi,1,smooth_delta,0.0001,reached,h-fp32,15625,7.034572007,3.081560134887695e-05,0.5
+H,gygi,1,smooth_delta,1e-05,reached,h-gygi-damped-p-high,50653,2.298217003,4.98883965704966e-06,0.5
+H,gygi,1,smooth_delta,1e-06,reached,h-high-accuracy-damped,226981,140.15218182,2.989277508858024e-08,0.5
+H,gygi,1,smooth_overlap_deficit,0.001,reached,h-gygi-p-low,6859,0.090243823,6.018217632575151e-06,0.5
+H,gygi,1,smooth_overlap_deficit,0.0001,reached,h-gygi-p-low,6859,0.090243823,6.018217632575151e-06,0.5
+H,gygi,1,smooth_overlap_deficit,1e-05,reached,h-gygi-p-low,6859,0.090243823,6.018217632575151e-06,0.5
+H,gygi,1,smooth_valence_density_relative_l2,0.05,reached,h-gygi-p-low,6859,0.090243823,0.007593489187058855,0.5
+H,gygi,1,smooth_valence_density_relative_l2,0.02,reached,h-gygi-p-low,6859,0.090243823,0.007593489187058855,0.5
+H,gygi,1,smooth_valence_density_relative_l2,0.01,reached,h-gygi-p-low,6859,0.090243823,0.007593489187058855,0.5
+H,gygi,1,smooth_valence_density_gradient_relative_l2,0.1,reached,h-gygi-p-low,6859,0.090243823,0.02019169904718427,0.5
+H,gygi,1,smooth_valence_density_gradient_relative_l2,0.05,reached,h-gygi-p-low,6859,0.090243823,0.02019169904718427,0.5
+H,gygi,1,smooth_valence_density_gradient_relative_l2,0.02,reached,h-gygi-damped-h-coarse,9261,8.124187088,0.012245095217627794,0.5
+H,harrison,1,point_delta,0.01,reached,h-harrison-p-low,6859,0.088629085,0.0020745535865728804,0.4
+H,harrison,1,point_delta,0.001,reached,h-harrison,15625,1.927944542,0.00029679699892709577,0.4
+H,harrison,1,point_delta,0.0001,reached,h-harrison-damped-h-fine,35937,1.602371591,3.4797624309579334e-05,0.4
+H,harrison,1,point_delta,1e-05,not reached,,,,,
+H,harrison,1,point_delta,1e-06,not reached,,,,,
+H,harrison,1,smooth_delta,0.01,reached,h-harrison-p-low,6859,0.088629085,0.0021242996944799697,0.4
+H,harrison,1,smooth_delta,0.001,reached,h-harrison,15625,1.927944542,0.0003465431068341851,0.4
+H,harrison,1,smooth_delta,0.0001,reached,h-harrison-damped-h-fine,35937,1.602371591,1.4948483597509998e-05,0.4
+H,harrison,1,smooth_delta,1e-05,not reached,,,,,
+H,harrison,1,smooth_delta,1e-06,not reached,,,,,
+H,harrison,1,smooth_overlap_deficit,0.001,unresolved,,,,,
+H,harrison,1,smooth_overlap_deficit,0.0001,unresolved,,,,,
+H,harrison,1,smooth_overlap_deficit,1e-05,unresolved,,,,,
+H,harrison,1,smooth_valence_density_relative_l2,0.05,unresolved,,,,,
+H,harrison,1,smooth_valence_density_relative_l2,0.02,unresolved,,,,,
+H,harrison,1,smooth_valence_density_relative_l2,0.01,unresolved,,,,,
+H,harrison,1,smooth_valence_density_gradient_relative_l2,0.1,unresolved,,,,,
+H,harrison,1,smooth_valence_density_gradient_relative_l2,0.05,unresolved,,,,,
+H,harrison,1,smooth_valence_density_gradient_relative_l2,0.02,unresolved,,,,,
+H2,gaussian,1,point_delta,0.01,not reached,,,,,
+H2,gaussian,1,point_delta,0.001,not reached,,,,,
+H2,gaussian,1,point_delta,0.0001,not reached,,,,,
+H2,gaussian,1,point_delta,1e-05,not reached,,,,,
+H2,gaussian,1,point_delta,1e-06,not reached,,,,,
+H2,gaussian,1,smooth_delta,0.01,unresolved,,,,,
+H2,gaussian,1,smooth_delta,0.001,unresolved,,,,,
+H2,gaussian,1,smooth_delta,0.0001,unresolved,,,,,
+H2,gaussian,1,smooth_delta,1e-05,unresolved,,,,,
+H2,gaussian,1,smooth_delta,1e-06,unresolved,,,,,
+H2,gaussian,1,smooth_overlap_deficit,0.001,unresolved,,,,,
+H2,gaussian,1,smooth_overlap_deficit,0.0001,unresolved,,,,,
+H2,gaussian,1,smooth_overlap_deficit,1e-05,unresolved,,,,,
+H2,gaussian,1,smooth_valence_density_relative_l2,0.05,unresolved,,,,,
+H2,gaussian,1,smooth_valence_density_relative_l2,0.02,unresolved,,,,,
+H2,gaussian,1,smooth_valence_density_relative_l2,0.01,unresolved,,,,,
+H2,gaussian,1,smooth_valence_density_gradient_relative_l2,0.1,unresolved,,,,,
+H2,gaussian,1,smooth_valence_density_gradient_relative_l2,0.05,unresolved,,,,,
+H2,gaussian,1,smooth_valence_density_gradient_relative_l2,0.02,unresolved,,,,,
+H2,harrison,1,point_delta,0.01,reached,h2-harrison,15625,3.00329412,0.0018683470694047521,0.4
+H2,harrison,1,point_delta,0.001,reached,h2-harrison-off-node,15625,0.39135933,0.0009870339052708843,0.4
+H2,harrison,1,point_delta,0.0001,reached,h2-harrison-p-high,50653,4.905744045,9.779372282325838e-05,0.4
+H2,harrison,1,point_delta,1e-05,not reached,,,,,
+H2,harrison,1,point_delta,1e-06,not reached,,,,,
+H2,harrison,1,smooth_delta,0.01,unresolved,,,,,
+H2,harrison,1,smooth_delta,0.001,unresolved,,,,,
+H2,harrison,1,smooth_delta,0.0001,unresolved,,,,,
+H2,harrison,1,smooth_delta,1e-05,unresolved,,,,,
+H2,harrison,1,smooth_delta,1e-06,unresolved,,,,,
+H2,harrison,1,smooth_overlap_deficit,0.001,unresolved,,,,,
+H2,harrison,1,smooth_overlap_deficit,0.0001,unresolved,,,,,
+H2,harrison,1,smooth_overlap_deficit,1e-05,unresolved,,,,,
+H2,harrison,1,smooth_valence_density_relative_l2,0.05,unresolved,,,,,
+H2,harrison,1,smooth_valence_density_relative_l2,0.02,unresolved,,,,,
+H2,harrison,1,smooth_valence_density_relative_l2,0.01,unresolved,,,,,
+H2,harrison,1,smooth_valence_density_gradient_relative_l2,0.1,unresolved,,,,,
+H2,harrison,1,smooth_valence_density_gradient_relative_l2,0.05,unresolved,,,,,
+H2,harrison,1,smooth_valence_density_gradient_relative_l2,0.02,unresolved,,,,,
+H2+,gygi,1,point_delta,0.01,reached,h2-ion,15625,2.081137772,0.00015555616889773027,0.5
+H2+,gygi,1,point_delta,0.001,reached,h2-ion,15625,2.081137772,0.00015555616889773027,0.5
+H2+,gygi,1,point_delta,0.0001,unresolved,,,,,
+H2+,gygi,1,point_delta,1e-05,unresolved,,,,,
+H2+,gygi,1,point_delta,1e-06,unresolved,,,,,
+H2+,gygi,1,smooth_delta,0.01,unresolved,,,,,
+H2+,gygi,1,smooth_delta,0.001,unresolved,,,,,
+H2+,gygi,1,smooth_delta,0.0001,unresolved,,,,,
+H2+,gygi,1,smooth_delta,1e-05,unresolved,,,,,
+H2+,gygi,1,smooth_delta,1e-06,unresolved,,,,,
+H2+,gygi,1,smooth_overlap_deficit,0.001,unresolved,,,,,
+H2+,gygi,1,smooth_overlap_deficit,0.0001,unresolved,,,,,
+H2+,gygi,1,smooth_overlap_deficit,1e-05,unresolved,,,,,
+H2+,gygi,1,smooth_valence_density_relative_l2,0.05,unresolved,,,,,
+H2+,gygi,1,smooth_valence_density_relative_l2,0.02,unresolved,,,,,
+H2+,gygi,1,smooth_valence_density_relative_l2,0.01,unresolved,,,,,
+H2+,gygi,1,smooth_valence_density_gradient_relative_l2,0.1,unresolved,,,,,
+H2+,gygi,1,smooth_valence_density_gradient_relative_l2,0.05,unresolved,,,,,
+H2+,gygi,1,smooth_valence_density_gradient_relative_l2,0.02,unresolved,,,,,
+H2O,gygi,8,point_delta,0.01,unresolved,,,,,
+H2O,gygi,8,point_delta,0.001,unresolved,,,,,
+H2O,gygi,8,point_delta,0.0001,unresolved,,,,,
+H2O,gygi,8,point_delta,1e-05,unresolved,,,,,
+H2O,gygi,8,point_delta,1e-06,unresolved,,,,,
+H2O,gygi,8,smooth_delta,0.01,unresolved,,,,,
+H2O,gygi,8,smooth_delta,0.001,unresolved,,,,,
+H2O,gygi,8,smooth_delta,0.0001,unresolved,,,,,
+H2O,gygi,8,smooth_delta,1e-05,unresolved,,,,,
+H2O,gygi,8,smooth_delta,1e-06,unresolved,,,,,
+H2O,gygi,8,smooth_overlap_deficit,0.001,unresolved,,,,,
+H2O,gygi,8,smooth_overlap_deficit,0.0001,unresolved,,,,,
+H2O,gygi,8,smooth_overlap_deficit,1e-05,unresolved,,,,,
+H2O,gygi,8,smooth_valence_density_relative_l2,0.05,unresolved,,,,,
+H2O,gygi,8,smooth_valence_density_relative_l2,0.02,unresolved,,,,,
+H2O,gygi,8,smooth_valence_density_relative_l2,0.01,unresolved,,,,,
+H2O,gygi,8,smooth_valence_density_gradient_relative_l2,0.1,unresolved,,,,,
+H2O,gygi,8,smooth_valence_density_gradient_relative_l2,0.05,unresolved,,,,,
+H2O,gygi,8,smooth_valence_density_gradient_relative_l2,0.02,unresolved,,,,,
+He,gaussian,2,point_delta,0.01,not reached,,,,,
+He,gaussian,2,point_delta,0.001,not reached,,,,,
+He,gaussian,2,point_delta,0.0001,not reached,,,,,
+He,gaussian,2,point_delta,1e-05,not reached,,,,,
+He,gaussian,2,point_delta,1e-06,not reached,,,,,
+He,gaussian,2,smooth_delta,0.01,unresolved,,,,,
+He,gaussian,2,smooth_delta,0.001,unresolved,,,,,
+He,gaussian,2,smooth_delta,0.0001,unresolved,,,,,
+He,gaussian,2,smooth_delta,1e-05,unresolved,,,,,
+He,gaussian,2,smooth_delta,1e-06,unresolved,,,,,
+He,gaussian,2,smooth_overlap_deficit,0.001,unresolved,,,,,
+He,gaussian,2,smooth_overlap_deficit,0.0001,unresolved,,,,,
+He,gaussian,2,smooth_overlap_deficit,1e-05,unresolved,,,,,
+He,gaussian,2,smooth_valence_density_relative_l2,0.05,unresolved,,,,,
+He,gaussian,2,smooth_valence_density_relative_l2,0.02,unresolved,,,,,
+He,gaussian,2,smooth_valence_density_relative_l2,0.01,unresolved,,,,,
+He,gaussian,2,smooth_valence_density_gradient_relative_l2,0.1,unresolved,,,,,
+He,gaussian,2,smooth_valence_density_gradient_relative_l2,0.05,unresolved,,,,,
+He,gaussian,2,smooth_valence_density_gradient_relative_l2,0.02,unresolved,,,,,
+He,gygi,2,point_delta,0.01,reached,he-gygi-p-low,6859,0.16658228,0.006232240523358357,0.25
+He,gygi,2,point_delta,0.001,reached,he-gygi,15625,4.357470054,0.00016526323262677778,0.25
+He,gygi,2,point_delta,0.0001,not reached,,,,,
+He,gygi,2,point_delta,1e-05,not reached,,,,,
+He,gygi,2,point_delta,1e-06,not reached,,,,,
+He,gygi,2,smooth_delta,0.01,reached,he-gygi-p-low,6859,0.16658228,0.006851240523358282,0.25
+He,gygi,2,smooth_delta,0.001,reached,he-gygi,15625,4.357470054,0.0004537367673731474,0.25
+He,gygi,2,smooth_delta,0.0001,reached,he-gygi-damped-p-high,50653,4.242817438,1.19357842498502e-06,0.25
+He,gygi,2,smooth_delta,1e-05,reached,he-gygi-damped-p-high,50653,4.242817438,1.19357842498502e-06,0.25
+He,gygi,2,smooth_delta,1e-06,not reached,,,,,
+He,gygi,2,smooth_overlap_deficit,0.001,unresolved,,,,,
+He,gygi,2,smooth_overlap_deficit,0.0001,unresolved,,,,,
+He,gygi,2,smooth_overlap_deficit,1e-05,unresolved,,,,,
+He,gygi,2,smooth_valence_density_relative_l2,0.05,unresolved,,,,,
+He,gygi,2,smooth_valence_density_relative_l2,0.02,unresolved,,,,,
+He,gygi,2,smooth_valence_density_relative_l2,0.01,unresolved,,,,,
+He,gygi,2,smooth_valence_density_gradient_relative_l2,0.1,unresolved,,,,,
+He,gygi,2,smooth_valence_density_gradient_relative_l2,0.05,unresolved,,,,,
+He,gygi,2,smooth_valence_density_gradient_relative_l2,0.02,unresolved,,,,,
+He,harrison,2,point_delta,0.01,reached,he-harrison,15625,3.437574472,0.0020394625889150753,0.2
+He,harrison,2,point_delta,0.001,reached,he-harrison-damped-h-fine,35937,2.732471105,0.00016117852015673506,0.2
+He,harrison,2,point_delta,0.0001,reached,he-harrison-damped-p-high,50653,4.085749604,6.243366948632811e-05,0.2
+He,harrison,2,point_delta,1e-05,not reached,,,,,
+He,harrison,2,point_delta,1e-06,not reached,,,,,
+He,harrison,2,smooth_delta,0.01,unresolved,,,,,
+He,harrison,2,smooth_delta,0.001,unresolved,,,,,
+He,harrison,2,smooth_delta,0.0001,unresolved,,,,,
+He,harrison,2,smooth_delta,1e-05,unresolved,,,,,
+He,harrison,2,smooth_delta,1e-06,unresolved,,,,,
+He,harrison,2,smooth_overlap_deficit,0.001,unresolved,,,,,
+He,harrison,2,smooth_overlap_deficit,0.0001,unresolved,,,,,
+He,harrison,2,smooth_overlap_deficit,1e-05,unresolved,,,,,
+He,harrison,2,smooth_valence_density_relative_l2,0.05,unresolved,,,,,
+He,harrison,2,smooth_valence_density_relative_l2,0.02,unresolved,,,,,
+He,harrison,2,smooth_valence_density_relative_l2,0.01,unresolved,,,,,
+He,harrison,2,smooth_valence_density_gradient_relative_l2,0.1,unresolved,,,,,
+He,harrison,2,smooth_valence_density_gradient_relative_l2,0.05,unresolved,,,,,
+He,harrison,2,smooth_valence_density_gradient_relative_l2,0.02,unresolved,,,,,
+He+,gygi,2,point_delta,0.01,reached,he-ion-gygi,15625,0.315084047,0.0003616593804853796,0.5
+He+,gygi,2,point_delta,0.001,reached,he-ion-gygi,15625,0.315084047,0.0003616593804853796,0.5
+He+,gygi,2,point_delta,0.0001,not reached,,,,,
+He+,gygi,2,point_delta,1e-05,not reached,,,,,
+He+,gygi,2,point_delta,1e-06,not reached,,,,,
+He+,gygi,2,smooth_delta,0.01,reached,he-ion-gygi,15625,0.315084047,0.0003616593804853796,0.5
+He+,gygi,2,smooth_delta,0.001,reached,he-ion-gygi,15625,0.315084047,0.0003616593804853796,0.5
+He+,gygi,2,smooth_delta,0.0001,not reached,,,,,
+He+,gygi,2,smooth_delta,1e-05,not reached,,,,,
+He+,gygi,2,smooth_delta,1e-06,not reached,,,,,
+He+,gygi,2,smooth_overlap_deficit,0.001,reached,he-ion-gygi,15625,0.315084047,8.903644534985489e-07,0.5
+He+,gygi,2,smooth_overlap_deficit,0.0001,reached,he-ion-gygi,15625,0.315084047,8.903644534985489e-07,0.5
+He+,gygi,2,smooth_overlap_deficit,1e-05,reached,he-ion-gygi,15625,0.315084047,8.903644534985489e-07,0.5
+He+,gygi,2,smooth_valence_density_relative_l2,0.05,reached,he-ion-gygi,15625,0.315084047,0.0030386302263752303,0.5
+He+,gygi,2,smooth_valence_density_relative_l2,0.02,reached,he-ion-gygi,15625,0.315084047,0.0030386302263752303,0.5
+He+,gygi,2,smooth_valence_density_relative_l2,0.01,reached,he-ion-gygi,15625,0.315084047,0.0030386302263752303,0.5
+He+,gygi,2,smooth_valence_density_gradient_relative_l2,0.1,reached,he-ion-gygi,15625,0.315084047,0.006564964229300018,0.5
+He+,gygi,2,smooth_valence_density_gradient_relative_l2,0.05,reached,he-ion-gygi,15625,0.315084047,0.006564964229300018,0.5
+He+,gygi,2,smooth_valence_density_gradient_relative_l2,0.02,reached,he-ion-gygi,15625,0.315084047,0.006564964229300018,0.5
+HeH+,gygi,2,point_delta,0.01,reached,heh-ion,29791,3.210120282,0.0033947288076676685,0.25
+HeH+,gygi,2,point_delta,0.001,not reached,,,,,
+HeH+,gygi,2,point_delta,0.0001,unresolved,,,,,
+HeH+,gygi,2,point_delta,1e-05,unresolved,,,,,
+HeH+,gygi,2,point_delta,1e-06,unresolved,,,,,
+HeH+,gygi,2,smooth_delta,0.01,unresolved,,,,,
+HeH+,gygi,2,smooth_delta,0.001,unresolved,,,,,
+HeH+,gygi,2,smooth_delta,0.0001,unresolved,,,,,
+HeH+,gygi,2,smooth_delta,1e-05,unresolved,,,,,
+HeH+,gygi,2,smooth_delta,1e-06,unresolved,,,,,
+HeH+,gygi,2,smooth_overlap_deficit,0.001,unresolved,,,,,
+HeH+,gygi,2,smooth_overlap_deficit,0.0001,unresolved,,,,,
+HeH+,gygi,2,smooth_overlap_deficit,1e-05,unresolved,,,,,
+HeH+,gygi,2,smooth_valence_density_relative_l2,0.05,unresolved,,,,,
+HeH+,gygi,2,smooth_valence_density_relative_l2,0.02,unresolved,,,,,
+HeH+,gygi,2,smooth_valence_density_relative_l2,0.01,unresolved,,,,,
+HeH+,gygi,2,smooth_valence_density_gradient_relative_l2,0.1,unresolved,,,,,
+HeH+,gygi,2,smooth_valence_density_gradient_relative_l2,0.05,unresolved,,,,,
+HeH+,gygi,2,smooth_valence_density_gradient_relative_l2,0.02,unresolved,,,,,
+Li+,gygi,3,point_delta,0.01,reached,li-ion-damped,35937,12.072552512,0.0007894790358369264,0.16666666666666666
+Li+,gygi,3,point_delta,0.001,reached,li-ion-damped,35937,12.072552512,0.0007894790358369264,0.16666666666666666
+Li+,gygi,3,point_delta,0.0001,not reached,,,,,
+Li+,gygi,3,point_delta,1e-05,unresolved,,,,,
+Li+,gygi,3,point_delta,1e-06,unresolved,,,,,
+Li+,gygi,3,smooth_delta,0.01,unresolved,,,,,
+Li+,gygi,3,smooth_delta,0.001,unresolved,,,,,
+Li+,gygi,3,smooth_delta,0.0001,unresolved,,,,,
+Li+,gygi,3,smooth_delta,1e-05,unresolved,,,,,
+Li+,gygi,3,smooth_delta,1e-06,unresolved,,,,,
+Li+,gygi,3,smooth_overlap_deficit,0.001,unresolved,,,,,
+Li+,gygi,3,smooth_overlap_deficit,0.0001,unresolved,,,,,
+Li+,gygi,3,smooth_overlap_deficit,1e-05,unresolved,,,,,
+Li+,gygi,3,smooth_valence_density_relative_l2,0.05,unresolved,,,,,
+Li+,gygi,3,smooth_valence_density_relative_l2,0.02,unresolved,,,,,
+Li+,gygi,3,smooth_valence_density_relative_l2,0.01,unresolved,,,,,
+Li+,gygi,3,smooth_valence_density_gradient_relative_l2,0.1,unresolved,,,,,
+Li+,gygi,3,smooth_valence_density_gradient_relative_l2,0.05,unresolved,,,,,
+Li+,gygi,3,smooth_valence_density_gradient_relative_l2,0.02,unresolved,,,,,
+Ne,gygi,10,point_delta,0.01,unresolved,,,,,
+Ne,gygi,10,point_delta,0.001,unresolved,,,,,
+Ne,gygi,10,point_delta,0.0001,unresolved,,,,,
+Ne,gygi,10,point_delta,1e-05,unresolved,,,,,
+Ne,gygi,10,point_delta,1e-06,unresolved,,,,,
+Ne,gygi,10,smooth_delta,0.01,unresolved,,,,,
+Ne,gygi,10,smooth_delta,0.001,unresolved,,,,,
+Ne,gygi,10,smooth_delta,0.0001,unresolved,,,,,
+Ne,gygi,10,smooth_delta,1e-05,unresolved,,,,,
+Ne,gygi,10,smooth_delta,1e-06,unresolved,,,,,
+Ne,gygi,10,smooth_overlap_deficit,0.001,unresolved,,,,,
+Ne,gygi,10,smooth_overlap_deficit,0.0001,unresolved,,,,,
+Ne,gygi,10,smooth_overlap_deficit,1e-05,unresolved,,,,,
+Ne,gygi,10,smooth_valence_density_relative_l2,0.05,unresolved,,,,,
+Ne,gygi,10,smooth_valence_density_relative_l2,0.02,unresolved,,,,,
+Ne,gygi,10,smooth_valence_density_relative_l2,0.01,unresolved,,,,,
+Ne,gygi,10,smooth_valence_density_gradient_relative_l2,0.1,unresolved,,,,,
+Ne,gygi,10,smooth_valence_density_gradient_relative_l2,0.05,unresolved,,,,,
+Ne,gygi,10,smooth_valence_density_gradient_relative_l2,0.02,unresolved,,,,,

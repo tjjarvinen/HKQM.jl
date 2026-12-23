@@ -291,47 +291,20 @@ fock_matrix(sd1, H)
 Check also that off-diagonal elements are insignificant to make sure
 the system real solution has been found.
 
-## Approximate Nuclear Potential
+## Isolated atoms and molecules
 
-There is an approximation to nuclear potential defined in
-[J. Chem. Phys. 121, 11587 (2004)](https://doi.org/10.1063/1.1791051).
-It allows approximate electronic structure calculations.
-
-Here is an example for Hydrogen molecule.
-
-Define nuclear positions by an [AtomsBase](https://github.com/JuliaMolSim/AtomsBase.jl) system
+See [Isolated electronic structure](isolated-systems.md) for the AtomsBase
+interface, nuclear attraction models, and one-electron and closed-shell
+examples. A resolved attraction field also works in a standalone local
+operator.
 
 ```@example guide
 using AtomsBase
 
 r₁ = [0.37, 0., 0.] .* 1u"Å"
 r₂ = [-0.37, 0., 0.] .* 1u"Å"
-sys = isolated_system( [Atom(:H, r₁), Atom(:H, r₂)] )
-```
-
-After that create nuclear potential
-
-```@example guide
-V = nuclear_potential_harrison_approximation(ceg, sys)
-```
-
-and Hamiltonian
-
-```@example guide
-H = HamiltonOperator(V)
-```
-
-Create initial orbital
-
-```@example guide
-ϕ = particle_in_box(ceg, 1,1,1)
-ψ = SlaterDeterminant( ϕ )
-```
-
-Solve SCF equations
-
-```julia
-ψ1 = scf(ψ, H)
+sys = isolated_system([Atom(:H, r₁), Atom(:H, r₂)])
+V = LocalPotential(NuclearPotential(sys,Harrison(c=0.26u"bohr")))
 ```
 
 ## Calculations in Magnetic Field

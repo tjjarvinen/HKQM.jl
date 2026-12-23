@@ -30,7 +30,7 @@ def main():
     fields = ("id", "system_id", "family", "c_bohr", "radius_bohr", "coarse_spacing_bohr",
               "E_h", "E_h2", "E_h4", "richardson_h2", "richardson_h4", "uncertainty", "scipy_version")
     with args.output.open("w", newline="") as stream:
-        writer = csv.writer(stream)
+        writer = csv.writer(stream, lineterminator="\n")
         writer.writerow(fields)
         for family in ("harrison", "gaussian"):
             for width in (.4, .26, .12):

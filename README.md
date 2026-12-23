@@ -21,8 +21,13 @@ See the [bound-state guide](docs/src/bound-states.md) for examples and the
 [Milestone 2 report](docs/src/milestone2-results.md) for fixed-grid accuracy
 and convergence measurements. The solver targets localized, decaying states.
 Accuracy depends on the basis, finite box, potential quadrature and initial
-subspace. Molecular HF, DFT, magnetic response and GPU execution remain
-development areas. The existing top-level APIs are retained for legacy workflows.
+subspace. Isolated atoms and small molecules can be supplied through AtomsBase
+with an explicit grid and a Harrison, Gygi or Gaussian nuclear model. See the
+[isolated-system guide](docs/src/isolated-systems.md),
+[runnable H and H₂ example](examples/isolated-electronic-structure.jl), and
+[Milestone 4 results](docs/src/milestone4-results.md).
+DFT, magnetic response and GPU execution remain development areas. The
+existing top-level APIs are available for legacy workflows.
 
 ## Background
 

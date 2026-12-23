@@ -1,5 +1,6 @@
 using HKQM.HelmholtzKernel, HKQM.QuantumSystem
-using AtomsBase, ForwardDiff, LinearAlgebra, Pkg, PolynomialBases, TOML, Unitful, UnitfulAtomic
+using AtomsBase, ForwardDiff, LinearAlgebra, Pkg, TOML, Unitful, UnitfulAtomic
+using PolynomialBases: interpolation_matrix
 
 using QuadGK: quadgk
 using SpecialFunctions: erf, erfc
@@ -313,7 +314,7 @@ end
 Run one configured isolated case. Return a serializable record, including
 the stop reason and partial energies for unconverged solver results.
 """
-function milestone4_case(job;environment=m4_environment(),diagnostics=true)
+function milestone4_case(job;environment=m4_environment(),diagnostics=true,interruption=nothing)
     system = M4_SYSTEMS[job.system]
     T = job.T
     positions = [T.(r .+ job.translation) for r in system["coordinates"]]
@@ -350,6 +351,13 @@ function milestone4_case(job;environment=m4_environment(),diagnostics=true)
         "green_refinement"=>job.aux_refinement,
         "function_evaluation"=>"direct at quadrature nodes",
         "reference_candidates"=>["psi4-$(job.system)-cc-pV5Z"])
+    if !isnothing(interruption)
+        row["status"] = "time_budget"
+        row["converged"] = false
+        row["failure_reason"] = interruption.reason
+        row["elapsed_seconds_lower_bound"] = interruption.seconds
+        return row
+    end
     started = time_ns()
     try
         setup = @timed begin
