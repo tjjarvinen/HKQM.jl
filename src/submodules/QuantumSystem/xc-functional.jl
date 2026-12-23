@@ -112,10 +112,13 @@ function xc_backend(xc,rho::Vector{R},sigma::Vector{R},orders) where {R<:Real}
             Libxc.evaluate(f;rho=r,derivatives=orders,args...)
         end
     end
-    function combine(name)
+    function combine(name,includes_sigma=false)
         field = zeros(Float64,length(r))
-        for result in results
-            haskey(result,name) && (field .+= vec(result[name]))
+        for (f,result) in zip(xc._components,results)
+            includes_sigma && Libxc.is_lda(f) && continue
+            haskey(result,name) ||
+                throw(ArgumentError("Libxc functional $(f.identifier) did not return $name"))
+            field .+= vec(result[name])
         end
         return field
     end
@@ -123,7 +126,7 @@ function xc_backend(xc,rho::Vector{R},sigma::Vector{R},orders) where {R<:Real}
     fields = ntuple(4) do index
         index-1 in orders || return nothing
         index == 1 && return (R.(r .* zk),)
-        return map(name -> R.(combine(name)),XC_FIELDS[index])
+        return ntuple(j -> R.(combine(XC_FIELDS[index][j],j > 1)),index)
     end
     return fields,isnothing(zk) ? nothing : R.(zk)
 end
