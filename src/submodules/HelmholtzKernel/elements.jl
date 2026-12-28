@@ -494,17 +494,21 @@ end
 
 
 function build_weight_tensor(w...)
-    s = length.(w)
-    out = similar( w[1],  s)
-    backend = get_backend(w[1])
-    if length(w) == 3
-        kernel = build_weight_tensor_kernel_3(backend)
-    elseif length(w) == 2
-        kernel = build_weight_tensor_kernel_2(backend)
-    else
-        return w[1]
+    n = length(w)
+    n in (2,3) || return first(w)
+    shape = length.(w)
+    if first(w) isa Vector || on_cpu(first(w))
+        # Native Julia arithmetic supports host types such as BigFloat.
+        # KernelAbstractions' CPU backend can compile through OpenCL.
+        axes = ntuple(i -> reshape(w[i],ntuple(j -> j == i ? shape[i] : 1,n)),n)
+        return broadcast!(*,similar(first(w),shape),axes...)
     end
-    kernel(out, w...; ndrange = s)
+    all(axis -> isbitstype(eltype(axis)),w) ||
+        throw(ArgumentError("device quadrature weights require isbits element types"))
+    backend = get_backend(first(w))
+    out = similar(first(w),shape)
+    kernel = n == 3 ? build_weight_tensor_kernel_3(backend) : build_weight_tensor_kernel_2(backend)
+    kernel(out,w...;ndrange=shape)
     return out
 end
 # end weight build functions
