@@ -1,0 +1,310 @@
+ram_bytes = 0x0f1dbb2000
+rocm_hip_version = "7.17.26434"
+cpu = "znver5"
+blas_threads = 8
+hip_pool_used_high_bytes = 0x026e172a35
+driver_peak_memory = "unavailable"
+julia = "1.13.5"
+device = "HIPDevice(id=1, name=AMD Radeon RX 6800 XT, gcn_arch=gfx1030)"
+kernelabstractions = "0.10.9"
+hip_pool_used_final_bytes = 6863841664
+hip_pool_reserved_high_bytes = 0x032a107a50
+libxc_wrapper = "0.3.27"
+hip_pool_reserved_final_bytes = 10754859316
+julia_threads = 8
+os = "Linux"
+amdgpu_version = "2.13.1"
+
+[[rows]]
+cpu_construction_seconds = 45.228528518
+shape = [256, 256, 256]
+element_nodes = [9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 8]
+auxiliary_bounds_inverse_bohr = [0.0, 0.5, 2.0, 8.0, 32.0]
+box_bohr = [-4, 4]
+auxiliary_counts = [8, 8, 8, 8]
+operation = "grid_setup"
+[[rows]]
+samples_host_allocated_bytes = [6144, 6144, 6144]
+backend = "CPU"
+auxiliary_points = 32
+median_seconds = 1.482886403
+shape = [256, 256, 256]
+operation = "poisson_raw_reused"
+precision = "Float64"
+samples_seconds = [1.481506848, 1.501886466, 1.482886403]
+metric = "lumped"
+cold_seconds = 1.522337285
+owned_workspace_bytes = 268435456
+[[rows]]
+samples_host_allocated_bytes = [6144, 6144, 6144]
+backend = "CPU"
+auxiliary_points = 32
+median_seconds = 1.483408995
+shape = [256, 256, 256]
+operation = "helmholtz_raw_reused"
+precision = "Float64"
+samples_seconds = [1.475685276, 1.483408995, 1.49230514]
+metric = "lumped"
+cold_seconds = 1.495548571
+owned_workspace_bytes = 268435456
+[[rows]]
+median_seconds = 0.071902835
+samples_host_allocated_bytes = [268444000, 268444000, 268444000]
+shape = [256, 256, 256]
+metric = "lumped"
+cold_seconds = 0.106889889
+operation = "derivative_y"
+precision = "Float64"
+samples_seconds = [0.145527057, 0.071902835, 0.07057216]
+auxiliary_points = 32
+backend = "CPU"
+[[rows]]
+median_seconds = 0.07060233
+samples_host_allocated_bytes = [176, 176, 176]
+shape = [256, 256, 256]
+local_potential_workspace_budget_bytes = 134217728
+operation = "local_potential"
+precision = "Float64"
+samples_seconds = [0.07065599, 0.07060233, 0.070344129]
+backend = "CPU"
+metric = "lumped"
+cold_seconds = 0.087479835
+auxiliary_points = 32
+[[rows]]
+energy_hartree = -2.4669130726191844
+median_seconds = 4.161624862
+samples_host_allocated_bytes = [1744915096]
+shape = [256, 256, 256]
+local_potential_workspace_budget_bytes = 134217728
+operation = "fixed_hf"
+precision = "Float64"
+samples_seconds = [4.161624862]
+backend = "CPU"
+metric = "lumped"
+cold_seconds = 4.999256247
+auxiliary_points = 32
+[[rows]]
+energy_hartree = -0.4568694427507321
+median_seconds = 9.70493967
+samples_host_allocated_bytes = [5127495616]
+shape = [256, 256, 256]
+local_potential_workspace_budget_bytes = 134217728
+libxc_version = "7.2.2"
+operation = "pbe0_xc_energy"
+precision = "Float64"
+samples_seconds = [9.70493967]
+backend = "CPU"
+metric = "lumped"
+cold_seconds = 11.35938881
+xc_batch_size = 128
+auxiliary_points = 32
+xc_mode = "auto"
+[[rows]]
+energy_hartree = -3.4358600696372026
+median_seconds = 9.510014434
+samples_host_allocated_bytes = [1744947128]
+shape = [256, 256, 256]
+local_potential_workspace_budget_bytes = 134217728
+operation = "rhf_one_sweep"
+precision = "Float64"
+samples_seconds = [9.510014434]
+backend = "CPU"
+iterations = 1
+metric = "lumped"
+cold_seconds = 9.786688392
+status = "maxiter"
+auxiliary_points = 32
+[[rows]]
+energy_hartree = -3.463129173876809
+median_seconds = 46.565577045
+samples_host_allocated_bytes = [23418429584]
+shape = [256, 256, 256]
+local_potential_workspace_budget_bytes = 134217728
+libxc_version = "7.2.2"
+operation = "pbe0_one_sweep"
+precision = "Float64"
+samples_seconds = [46.565577045]
+backend = "CPU"
+iterations = 1
+metric = "lumped"
+cold_seconds = 48.22170774
+status = "maxiter"
+xc_batch_size = 128
+auxiliary_points = 32
+xc_mode = "auto"
+[[rows]]
+shape = [256, 256, 256]
+operation = "device_upload"
+seconds_including_first_device_compilation = 7.596745634
+[[rows]]
+samples_host_allocated_bytes = [36432, 36432, 36432]
+backend = "HIPDevice(id=1, name=AMD Radeon RX 6800 XT, gcn_arch=gfx1030)"
+auxiliary_points = 32
+median_seconds = 0.709975767
+shape = [256, 256, 256]
+operation = "poisson_raw_reused"
+precision = "Float64"
+samples_seconds = [0.711165321, 0.709975767, 0.708139839]
+metric = "lumped"
+cold_seconds = 1.039560017
+owned_workspace_bytes = 536870912
+[[rows]]
+samples_host_allocated_bytes = [36432, 36432, 36432]
+backend = "HIPDevice(id=1, name=AMD Radeon RX 6800 XT, gcn_arch=gfx1030)"
+auxiliary_points = 32
+median_seconds = 0.710310947
+shape = [256, 256, 256]
+operation = "helmholtz_raw_reused"
+precision = "Float64"
+samples_seconds = [0.709921886, 0.711754794, 0.710310947]
+metric = "lumped"
+cold_seconds = 0.707494796
+owned_workspace_bytes = 536870912
+[[rows]]
+median_seconds = 0.022330465
+samples_host_allocated_bytes = [896, 896, 896]
+shape = [256, 256, 256]
+y_layout = "packed"
+operation = "separable_transform"
+precision = "Float64"
+samples_seconds = [0.022365736, 0.021841974, 0.022330465]
+backend = "HIPDevice(id=1, name=AMD Radeon RX 6800 XT, gcn_arch=gfx1030)"
+metric = "lumped"
+cold_seconds = 0.022383015
+owned_workspace_bytes = 536870912
+auxiliary_points = 32
+[[rows]]
+median_seconds = 0.02871846
+samples_host_allocated_bytes = [432, 432, 432]
+shape = [256, 256, 256]
+y_layout = "direct"
+operation = "separable_transform"
+precision = "Float64"
+samples_seconds = [0.02871846, 0.028891971, 0.02866143]
+backend = "HIPDevice(id=1, name=AMD Radeon RX 6800 XT, gcn_arch=gfx1030)"
+metric = "lumped"
+cold_seconds = 0.080107546
+owned_workspace_bytes = 268435456
+auxiliary_points = 32
+[[rows]]
+median_seconds = 0.008879444
+samples_host_allocated_bytes = [1584, 1584, 1584]
+shape = [256, 256, 256]
+metric = "lumped"
+cold_seconds = 0.009794657
+operation = "derivative_y"
+precision = "Float64"
+samples_seconds = [0.008867544, 0.008879444, 0.008935505]
+auxiliary_points = 32
+backend = "HIPDevice(id=1, name=AMD Radeon RX 6800 XT, gcn_arch=gfx1030)"
+[[rows]]
+median_seconds = 0.000951834
+samples_host_allocated_bytes = [176, 176, 176]
+shape = [256, 256, 256]
+local_potential_workspace_budget_bytes = 134217728
+operation = "local_potential"
+precision = "Float64"
+samples_seconds = [0.000958414, 0.000951733, 0.000951834]
+backend = "HIPDevice(id=1, name=AMD Radeon RX 6800 XT, gcn_arch=gfx1030)"
+metric = "lumped"
+cold_seconds = 0.023199899
+auxiliary_points = 32
+[[rows]]
+energy_hartree = -2.466913072619186
+median_seconds = 1.578464299
+samples_host_allocated_bytes = [134328088]
+shape = [256, 256, 256]
+local_potential_workspace_budget_bytes = 134217728
+operation = "fixed_hf"
+precision = "Float64"
+samples_seconds = [1.578464299]
+backend = "HIPDevice(id=1, name=AMD Radeon RX 6800 XT, gcn_arch=gfx1030)"
+metric = "lumped"
+cold_seconds = 2.767237447
+auxiliary_points = 32
+[[rows]]
+energy_hartree = -0.456869442750732
+median_seconds = 4.500138927
+samples_host_allocated_bytes = [197802712]
+shape = [256, 256, 256]
+local_potential_workspace_budget_bytes = 134217728
+libxc_version = "7.2.2"
+operation = "pbe0_xc_energy"
+precision = "Float64"
+samples_seconds = [4.500138927]
+backend = "HIPDevice(id=1, name=AMD Radeon RX 6800 XT, gcn_arch=gfx1030)"
+metric = "lumped"
+cold_seconds = 6.392981568
+xc_batch_size = 128
+auxiliary_points = 32
+xc_mode = "native"
+[[rows]]
+energy_hartree = -3.4358600696372026
+median_seconds = 3.790920073
+samples_host_allocated_bytes = [134474328]
+shape = [256, 256, 256]
+local_potential_workspace_budget_bytes = 134217728
+operation = "rhf_one_sweep"
+precision = "Float64"
+samples_seconds = [3.790920073]
+backend = "HIPDevice(id=1, name=AMD Radeon RX 6800 XT, gcn_arch=gfx1030)"
+iterations = 1
+metric = "lumped"
+cold_seconds = 4.199392216
+status = "maxiter"
+auxiliary_points = 32
+[[rows]]
+energy_hartree = -3.4631291738768084
+median_seconds = 45.556100476
+samples_host_allocated_bytes = [1412283928]
+shape = [256, 256, 256]
+local_potential_workspace_budget_bytes = 134217728
+libxc_version = "7.2.2"
+operation = "pbe0_one_sweep"
+precision = "Float64"
+samples_seconds = [45.556100476]
+backend = "HIPDevice(id=1, name=AMD Radeon RX 6800 XT, gcn_arch=gfx1030)"
+iterations = 1
+metric = "lumped"
+cold_seconds = 28.521092388
+status = "maxiter"
+xc_batch_size = 128
+auxiliary_points = 32
+xc_mode = "native"
+[[rows]]
+quantity = "poisson"
+shape = [256, 256, 256]
+relative_error = 2.4105807376552485e-16
+operation = "cpu_gpu_agreement"
+[[rows]]
+quantity = "helmholtz"
+shape = [256, 256, 256]
+relative_error = 2.4424473234352657e-16
+operation = "cpu_gpu_agreement"
+[[rows]]
+quantity = "hf_energy"
+shape = [256, 256, 256]
+relative_error = 7.200727334564113e-16
+operation = "cpu_gpu_agreement"
+[[rows]]
+quantity = "xc_energy"
+shape = [256, 256, 256]
+relative_error = 2.43006627438398e-16
+operation = "cpu_gpu_agreement"
+[[rows]]
+quantity = "pbe0_one_sweep"
+shape = [256, 256, 256]
+relative_error = 1.2823351008675365e-16
+operation = "cpu_gpu_agreement"
+[[rows]]
+quantity = "rhf_one_sweep"
+shape = [256, 256, 256]
+relative_error = 0.0
+operation = "cpu_gpu_agreement"
+[[rows]]
+shape = [256, 256, 256]
+operation = "hip_pool_checkpoint"
+used_high_bytes_since_process_start = 0x026e172a35
+reserved_high_bytes_since_process_start = 0x032a107a50
+used_bytes = 6863841664
+reserved_bytes = 10754859316

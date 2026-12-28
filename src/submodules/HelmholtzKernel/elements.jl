@@ -388,10 +388,10 @@ projection uses the quadrature diagonal for either option.
 """
 struct ElementGridArray{T,TV,TA,N,K,W,M,Q,S,A} <: AbstractElementGrid{SVector{N,T}, N}
     elements::Vector{AbstractElementGrid{T, 1}}
-    derivatives::Vector{TA}
+    derivatives::TA
     r::Vector{TV}
     weights::W
-    axis_weights::NTuple{N,TV}
+    axis_weights::Tuple
     Ttensor::NTuple{N,K}
     mass_matrix::Symbol
     mass_factors::M
@@ -413,10 +413,10 @@ function ElementGridArray(grids::AbstractElementGrid{T,1}...; array_type=Array,
         throw(ArgumentError("mass_matrix must be :lumped or :exact"))
     u = unit(first(grids))
     all(g -> unit(g) == u, grids) || throw(ArgumentError("spatial axes must use the same units"))
-    d = [array_type(get_derivative_matrix(g)) for g in grids]
-    axis_weights = map(g -> array_type(get_weight(g)),grids)
+    d = cached_axes(get_derivative_matrix,grids)
+    axis_weights = cached_axes(get_weight,grids)
     w = build_weight_tensor(axis_weights...)
-    r = [array_type(g) for g in grids]
+    r = [collect(g) for g in grids]
     quadrature = native_auxiliary(isnothing(tgrid) ? default_auxiliary_grid(T, u) : tgrid, u)
     tail_correction && isnothing(quadrature.bounds) &&
         throw(ArgumentError("tail correction requires an auxiliary cutoff"))
@@ -428,13 +428,53 @@ function ElementGridArray(grids::AbstractElementGrid{T,1}...; array_type=Array,
     end
     exact_mass = cached_axes(axis_mass_matrix, grids)
     factors = mass_matrix === :exact ? cached_axes(mass_factor, grids, exact_mass) : nothing
-    stiffness = cached_axes(axis_stiffness, grids)
+    stiffness = cached_axes(axis_stiffness,grids)
     bounds = isnothing(quadrature.bounds) ? nothing : copy(quadrature.bounds)
     counts = isnothing(quadrature.counts) ? nothing : copy(quadrature.counts)
-    return ElementGridArray{T,eltype(r),eltype(d),length(grids),typeof(first(tensors)),
+    grid = grid_with_storage(collect(AbstractElementGrid{T,1},grids),d,r,w,axis_weights,tensors,
+                             mass_matrix,factors,exact_mass,stiffness,tail_correction,
+                             precision,bounds,counts)
+    return array_type === Array ? grid : ElementGridArray(grid;array_type)
+end
+
+function grid_with_storage(elements::Vector{AbstractElementGrid{T,1}},d,r,w,axis_weights,tensors,
+                           metric,factors,exact_mass,stiffness,tail,precision,bounds,counts) where T
+    return ElementGridArray{T,eltype(r),typeof(d),length(elements),typeof(first(tensors)),
                             typeof(w),typeof(factors),typeof(bounds),typeof(exact_mass),typeof(stiffness)}(
-        collect(AbstractElementGrid{T,1},grids), d, r, w, axis_weights, tensors,
-        mass_matrix, factors, exact_mass, stiffness, tail_correction, precision, bounds, counts)
+        elements,d,r,w,axis_weights,tensors,metric,factors,exact_mass,stiffness,tail,precision,bounds,counts)
+end
+
+"""
+    ElementGridArray(host_grid; array_type)
+
+Upload the existing numerical factors of a host grid, retaining its
+coordinates and auxiliary quadrature on the host. This separates device
+setup from high-precision kernel construction.
+"""
+function ElementGridArray(grid::ElementGridArray;array_type)
+    on_cpu(grid.weights) || throw(ArgumentError("storage setup expects a host grid"))
+    array_type === Array && return grid
+    axes = Tuple(grid.elements)
+    d = cached_axes((_,m) -> array_type(m),axes,grid.derivatives)
+    weights = cached_axes((_,w) -> array_type(w),axes,grid.axis_weights)
+    w = build_weight_tensor(weights...)
+    tensors = cached_axes(axes,grid.Ttensor) do _, K
+        KernelTensor1D(K.nodes,K.weights,array_type(K.Tmat))
+    end
+    exact_mass = cached_axes((_,m) -> store_axis(array_type,m),axes,grid.exact_mass)
+    stiffness = cached_axes((_,m) -> store_axis(array_type,m),axes,grid.stiffness)
+    factors = if isnothing(grid.mass_factors)
+        nothing
+    elseif on_cpu(w)
+        grid.mass_factors
+    else
+        cached_axes(axes,grid.mass_factors) do _,f
+            f isa AbstractVector ? array_type(f) : DeviceMassFactor(array_type(Matrix(f.U)))
+        end
+    end
+    return grid_with_storage(grid.elements,d,grid.r,w,weights,tensors,grid.mass_matrix,
+                             factors,exact_mass,stiffness,grid.tail_correction,
+                             grid.construction_precision,grid.auxiliary_bounds,grid.auxiliary_counts)
 end
 
 # functions needed to build weight
@@ -506,11 +546,11 @@ element_size(ega::ElementGridArray, i::Integer) = element_size(ega.elements[i])
 
 
 function Base.similar(ega::ElementGridArray{T,TV,TA,N}) where{T, TV, TA, N}
-    return similar(ega.r[begin], eltype(ega), size(ega)...)
+    return similar(ega.weights, eltype(ega), size(ega)...)
 end
 
 function Base.similar(ega::ElementGridArray{T,TV,TA,N}, ::Type{TO}) where{T, TV, TA, N, TO}
-    return similar(ega.r[begin], TO, size(ega)...)
+    return similar(ega.weights, TO, size(ega)...)
 end
 
 function Base.fill(ega::ElementGridArray, val)
@@ -549,3 +589,7 @@ function ElementGridSymmetricBox(a, ne::Int, ngp::Int; kwargs...)
 end
 
 ##
+
+# Evaluate arbitrary host callables at grid nodes once, then upload the result.
+sample_grid(f, grid::ElementGridArray) = on_storage(grid.weights,
+    [f(grid[Tuple(i)...]) for i in CartesianIndices(size(grid))])

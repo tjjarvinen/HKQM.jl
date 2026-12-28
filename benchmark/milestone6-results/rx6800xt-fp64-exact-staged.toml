@@ -1,0 +1,340 @@
+ram_bytes = 0x0f1dbb2000
+rocm_hip_version = "7.17.26434"
+cpu = "znver5"
+blas_threads = 1
+hip_pool_used_high_bytes = 0x01af8bb6
+driver_peak_memory = "unavailable"
+julia = "1.13.5"
+device = "HIPDevice(id=1, name=AMD Radeon RX 6800 XT, gcn_arch=gfx1030)"
+kernelabstractions = "0.10.9"
+hip_pool_used_final_bytes = 28281782
+hip_pool_reserved_high_bytes = 0x01af8bb6
+libxc_wrapper = "0.3.27"
+hip_pool_reserved_final_bytes = 28281782
+julia_threads = 2
+os = "Linux"
+amdgpu_version = "2.13.1"
+
+[[rows]]
+elements_per_axis = 2
+selected_backend_upload_seconds = 9.334865621
+shape = [7, 7, 7]
+cpu_cold_seconds = 25.1367607
+operation = "grid_setup"
+cpu_warmed_seconds = 0.071320249
+order = 4
+[[rows]]
+median_seconds = 0.000682903
+samples_host_allocated_bytes = [36352, 36352, 36352, 36352, 36352]
+shape = [7, 7, 7]
+metric = "exact"
+cold_seconds = 0.343194275
+operation = "poisson_raw_reused"
+precision = "Float64"
+samples_seconds = [0.000709953, 0.000684432, 0.000682363, 0.000682903, 0.000674942]
+auxiliary_points = 32
+[[rows]]
+samples_host_allocated_bytes = [36352, 36352, 36352, 36352, 36352]
+auxiliary_points = 32
+median_seconds = 0.000708383
+shape = [7, 7, 7]
+operation = "helmholtz_raw_reused"
+precision = "Float64"
+samples_seconds = [0.000708383, 0.000697033, 0.000733913, 0.000709632, 0.000681923]
+metric = "exact"
+cold_seconds = 0.001052354
+coefficient_type = "Float64"
+owned_workspace_bytes = 10976
+[[rows]]
+samples_host_allocated_bytes = [12480, 12480, 12480, 12480, 12480]
+auxiliary_points = 32
+median_seconds = 0.000599593
+shape = [7, 7, 7]
+operation = "helmholtz_raw_reused"
+precision = "Float64"
+samples_seconds = [0.000612332, 0.000601532, 0.000599593, 0.000592862, 0.000588182]
+metric = "exact"
+cold_seconds = 0.259810721
+coefficient_type = "ComplexF64"
+owned_workspace_bytes = 21952
+[[rows]]
+samples_host_allocated_bytes = [73216, 73216, 73216, 73216, 73216]
+auxiliary_points = 32
+median_seconds = 0.000879673
+shape = [7, 7, 7]
+operation = "helmholtz_raw_cached_complex"
+precision = "Float64"
+samples_seconds = [0.000887433, 0.000866273, 0.000896314, 0.000879673, 0.000879053]
+cached_factor_bytes_upper_bound = 75264
+metric = "exact"
+cold_seconds = 0.519482411
+owned_workspace_bytes = 21952
+[[rows]]
+median_seconds = 4.042e-5
+samples_host_allocated_bytes = [896, 896, 896, 896, 896]
+shape = [7, 7, 7]
+y_layout = "packed"
+operation = "separable_transform"
+precision = "Float64"
+samples_seconds = [4.748e-5, 4.41e-5, 3.793e-5, 3.8111e-5, 4.042e-5]
+metric = "exact"
+cold_seconds = 0.000360311
+owned_workspace_bytes = 10976
+auxiliary_points = 32
+[[rows]]
+median_seconds = 3.092e-5
+samples_host_allocated_bytes = [432, 432, 432, 432, 432]
+shape = [7, 7, 7]
+y_layout = "direct"
+operation = "separable_transform"
+precision = "Float64"
+samples_seconds = [3.908e-5, 3.092e-5, 2.862e-5, 2.788e-5, 3.84e-5]
+metric = "exact"
+cold_seconds = 0.000420132
+owned_workspace_bytes = 5488
+auxiliary_points = 32
+[[rows]]
+median_seconds = 0.001329715
+samples_host_allocated_bytes = [72704, 72704, 72704, 72704, 72704]
+shape = [7, 7, 7]
+metric = "exact"
+cold_seconds = 0.001684357
+operation = "two_helmholtz_sequential"
+precision = "Float64"
+samples_seconds = [0.001333605, 0.001370725, 0.001320815, 0.001329715, 0.001319155]
+auxiliary_points = 32
+[[rows]]
+median_seconds = 0.002132168
+samples_host_allocated_bytes = [133296, 77440, 77440, 78656, 77440]
+shape = [7, 7, 7]
+metric = "exact"
+cold_seconds = 0.012663408
+operation = "two_helmholtz_task_concurrent"
+precision = "Float64"
+samples_seconds = [0.006049393, 0.00274995, 0.001907827, 0.002132168, 0.001947438]
+auxiliary_points = 32
+[[rows]]
+shape = [7, 7, 7]
+max_absolute_error = 0.19958444670574382
+operation = "poisson_accuracy"
+relative_l2_error = 0.20820535033989027
+[[rows]]
+median_seconds = 3.284e-5
+samples_host_allocated_bytes = [1584, 1584, 1584, 1584, 1584]
+shape = [7, 7, 7]
+metric = "exact"
+cold_seconds = 0.000435892
+operation = "derivative_y"
+precision = "Float64"
+samples_seconds = [4.568e-5, 3.284e-5, 3.1771e-5, 4.851e-5, 3.137e-5]
+auxiliary_points = 32
+[[rows]]
+median_seconds = 0.000373602
+samples_host_allocated_bytes = [23840, 23840, 23840, 23840, 23840]
+shape = [7, 7, 7]
+metric = "exact"
+cold_seconds = 0.152812997
+operation = "local_potential"
+precision = "Float64"
+samples_seconds = [0.000386061, 0.000373602, 0.000378731, 0.000373521, 0.000369312]
+auxiliary_points = 32
+[[rows]]
+median_seconds = 0.006004122
+samples_host_allocated_bytes = [420752, 420752, 420752, 420752, 420752]
+shape = [7, 7, 7]
+metric = "exact"
+cold_seconds = 1.834599824
+operation = "fixed_hf"
+precision = "Float64"
+samples_seconds = [0.006194774, 0.006004122, 0.005917122, 0.006016973, 0.005772202]
+auxiliary_points = 32
+[[rows]]
+median_seconds = 0.011966965
+samples_host_allocated_bytes = [796272, 796272, 796272, 796272, 796272]
+shape = [7, 7, 7]
+metric = "exact"
+cold_seconds = 0.560346425
+operation = "rhf_one_sweep"
+precision = "Float64"
+samples_seconds = [0.012627137, 0.012261937, 0.011966965, 0.011844954, 0.011733045]
+auxiliary_points = 32
+[[rows]]
+energy_hartree = -0.43823780259242395
+median_seconds = 0.003375183
+samples_host_allocated_bytes = [232816, 232816, 232816, 232816, 232816]
+shape = [7, 7, 7]
+libxc_version = "7.0.0"
+operation = "pbe0_xc_energy"
+precision = "Float64"
+samples_seconds = [0.003509863, 0.003440113, 0.003356112, 0.003375183, 0.003369663]
+metric = "exact"
+cold_seconds = 2.642132822
+xc_batch_size = 1
+auxiliary_points = 32
+xc_mode = "staged"
+
+    [rows.estimated_logical_bytes]
+    headroom = 8430384
+    persistent = 8232
+    kernels = 37632
+    xc = 56000
+    axes = 4872
+    scratch = 33614800
+    history = 70464
+    total = 42151920
+[[rows]]
+median_seconds = 0.023126218
+samples_host_allocated_bytes = [1596208, 1596208, 1596208, 1596208, 1596208]
+shape = [7, 7, 7]
+libxc_version = "7.0.0"
+operation = "pbe0_one_sweep"
+precision = "Float64"
+samples_seconds = [0.022553945, 0.032924905, 0.030376404, 0.023126218, 0.022458544]
+metric = "exact"
+cold_seconds = 0.823712668
+xc_batch_size = 1
+auxiliary_points = 32
+xc_mode = "staged"
+
+    [rows.estimated_logical_bytes]
+    headroom = 8430384
+    persistent = 8232
+    kernels = 37632
+    xc = 56000
+    axes = 4872
+    scratch = 33614800
+    history = 70464
+    total = 42151920
+[[rows]]
+energy_hartree = -0.43823780259242395
+median_seconds = 0.001838107
+samples_host_allocated_bytes = [143568, 143568, 143568, 143568, 143568]
+shape = [7, 7, 7]
+libxc_version = "7.0.0"
+operation = "pbe0_xc_energy"
+precision = "Float64"
+samples_seconds = [0.001838107, 0.001814887, 0.002023208, 0.001898617, 0.001775327]
+metric = "exact"
+cold_seconds = 0.001983687
+xc_batch_size = 4
+auxiliary_points = 32
+xc_mode = "staged"
+
+    [rows.estimated_logical_bytes]
+    headroom = 8448384
+    persistent = 8232
+    kernels = 37632
+    xc = 128000
+    axes = 4872
+    scratch = 33614800
+    history = 70464
+    total = 42241920
+[[rows]]
+median_seconds = 0.018326529
+samples_host_allocated_bytes = [1361584, 1361584, 1361584, 1361584, 1361584]
+shape = [7, 7, 7]
+libxc_version = "7.0.0"
+operation = "pbe0_one_sweep"
+precision = "Float64"
+samples_seconds = [0.01837656, 0.018418839, 0.018326529, 0.018288359, 0.018187539]
+metric = "exact"
+cold_seconds = 0.018349779
+xc_batch_size = 4
+auxiliary_points = 32
+xc_mode = "staged"
+
+    [rows.estimated_logical_bytes]
+    headroom = 8448384
+    persistent = 8232
+    kernels = 37632
+    xc = 128000
+    axes = 4872
+    scratch = 33614800
+    history = 70464
+    total = 42241920
+[[rows]]
+energy_hartree = -0.43823780259242395
+median_seconds = 0.001506916
+samples_host_allocated_bytes = [128592, 128592, 128592, 128592, 128592]
+shape = [7, 7, 7]
+libxc_version = "7.0.0"
+operation = "pbe0_xc_energy"
+precision = "Float64"
+samples_seconds = [0.001534196, 0.001635576, 0.001498546, 0.001506916, 0.001499545]
+metric = "exact"
+cold_seconds = 0.001630946
+xc_batch_size = 16
+auxiliary_points = 32
+xc_mode = "staged"
+
+    [rows.estimated_logical_bytes]
+    headroom = 8472384
+    persistent = 8232
+    kernels = 37632
+    xc = 224000
+    axes = 4872
+    scratch = 33614800
+    history = 70464
+    total = 42361920
+[[rows]]
+median_seconds = 0.017937727
+samples_host_allocated_bytes = [1322512, 1322512, 1322512, 1322512, 1322512]
+shape = [7, 7, 7]
+libxc_version = "7.0.0"
+operation = "pbe0_one_sweep"
+precision = "Float64"
+samples_seconds = [0.017838168, 0.017937727, 0.017767368, 0.018172988, 0.017967048]
+metric = "exact"
+cold_seconds = 0.017485065
+xc_batch_size = 16
+auxiliary_points = 32
+xc_mode = "staged"
+
+    [rows.estimated_logical_bytes]
+    headroom = 8472384
+    persistent = 8232
+    kernels = 37632
+    xc = 224000
+    axes = 4872
+    scratch = 33614800
+    history = 70464
+    total = 42361920
+[[rows]]
+samples_host_allocated_bytes = [2585688, 2585688, 2585688, 2585688, 2585688]
+ritz_energies_hartree = [-2.288496413802377]
+auxiliary_points = 32
+median_seconds = 0.04765202
+shape = [7, 7, 7]
+operation = "eigensolve"
+precision = "Float64"
+converged = true
+samples_seconds = [0.048841575, 0.04775732, 0.04765202, 0.047329088, 0.047314909]
+iterations = 21
+metric = "exact"
+cold_seconds = 0.721944124
+[[rows]]
+samples_host_allocated_bytes = [8389104, 8389104, 8389104, 8389104, 8389104]
+ritz_energies_hartree = [-1.3880330799823952]
+auxiliary_points = 32
+median_seconds = 0.134879979
+shape = [7, 7, 7]
+operation = "rhf"
+precision = "Float64"
+converged = true
+samples_seconds = [0.136356234, 0.134328667, 0.135391062, 0.134879979, 0.134309686]
+iterations = 22
+metric = "exact"
+cold_seconds = 0.227036927
+[[rows]]
+samples_host_allocated_bytes = [15232080, 15232080, 15232080, 15232080, 15232080]
+ritz_energies_hartree = [-1.1749922417696896]
+auxiliary_points = 32
+median_seconds = 0.218456104
+shape = [7, 7, 7]
+operation = "pbe0"
+precision = "Float64"
+converged = true
+samples_seconds = [0.218337044, 0.218916376, 0.218010203, 0.218456104, 0.220116611]
+iterations = 23
+metric = "exact"
+cold_seconds = 0.295362105

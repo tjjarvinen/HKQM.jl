@@ -9,7 +9,8 @@ module QuantumSystem
     using PolynomialBases: GaussLegendre, interpolation_matrix
     using ..HelmholtzKernel: metric_dot, metric_action!, uses_diagonal_mass, tensor_scratch,
         contract_x!, contract_y!, contract_z!, contract_add!, solve_mass_axis!,
-        element_ranges, kernel_calculation_type, green_load!, tail_factor, check_destination
+        element_ranges, kernel_calculation_type, green_load!, tail_factor, check_destination,
+        check_backend, on_cpu, on_storage, sample_grid, coefficient_dot, device_blas, packed_y!
     import LinearAlgebra: cross, ×
     using LinearAlgebra: diag
     import LinearAlgebra: normalize!
@@ -19,6 +20,7 @@ module QuantumSystem
     import SpecialFunctions: erf
     using SpecialFunctions: erfc
     using QuadGK: quadgk
+    import Libdl
     import Libxc
     import ForwardDiff
     using ..HelmholtzKernel
@@ -32,6 +34,7 @@ module QuantumSystem
     export LaplaceOperator
     export LocalPotential, LocalPotentialWorkspace, apply_potential!, kinetic_expectation
     export projected_product, fock_operator, hf_energy_components
+    export LibxcLibrary
     export XCFunctional, xc_metadata, evaluate_xc, xc_density, xc_energy, xc_operator
     export dft, DFTResult, dft_energy_components, kohn_sham_operator
     export RHFResult, rhf, rhf_accuracy
@@ -72,6 +75,7 @@ module QuantumSystem
     include("utils.jl")
     include("electronic_structure.jl")
     include("solvers.jl")
+    include("xc-library.jl")
     include("xc-functional.jl")
     include("xc-galerkin.jl")
     include("restricted-hf.jl")
@@ -79,4 +83,5 @@ module QuantumSystem
     include("test-accuracy.jl")
     include("nuclear-fields.jl")
     include("isolated-systems.jl")
+    include("memory-estimate.jl")
 end

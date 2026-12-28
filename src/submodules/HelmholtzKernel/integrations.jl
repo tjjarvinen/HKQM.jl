@@ -8,7 +8,8 @@ function integrate(
     @assert size(ega) == size(data)
 
     w = get_weight(ega)
-    return mapreduce( *, +, w, data )
+    check_backend(w,data)
+    return on_cpu(w) ? mapreduce(*,+,w,data) : sum(w .* data)
 end
 
 
@@ -22,11 +23,8 @@ function derivative_x!(
 ) where {T, Tt}
     @assert size(ega) == size(data) == size(out)
 
-    tmp_x_yz = reshape(data, size(data,1), size(data,2)*size(data,3))
-    out_x_yz = reshape(out, size(data,1), size(data,2)*size(data,3))
-    dx = get_derivative_matrix(ega, 1, order)
-    mul!(out_x_yz, dx, tmp_x_yz)
-    return out
+    check_backend(get_weight(ega),out,data)
+    return contract_x!(out,data,get_derivative_matrix(ega,1,order))
 end
 
 
@@ -49,11 +47,15 @@ function derivative_y!(
 ) where {T, Tt}
     @assert size(ega) == size(data) == size(out) == size(tmp)
 
+    check_backend(get_weight(ega),out,data,tmp)
+    dy = get_derivative_matrix(ega,2,order)
+    if !on_cpu(out) && !device_blas(out,data,dy)
+        return contract_y!(out,data,dy)
+    end
     out_y_x_z = reshape(out, size(data,2), size(data,1), size(data,3))
     permutedims!(out_y_x_z, data, (2,1,3))
     out_y_xz  = reshape(out_y_x_z, size(data,2), size(data,1)*size(data,3))
     tmp_y_xz  = reshape(tmp, size(data,2), size(data,1)*size(data,3))
-    dy = get_derivative_matrix(ega, 2, order)
     mul!(tmp_y_xz, dy, out_y_xz)
     tmp_y_x_z = reshape(tmp_y_xz, size(data,2), size(data,1), size(data,3))
     permutedims!(out, tmp_y_x_z, (2,1,3))
@@ -79,11 +81,8 @@ function derivative_z!(
 ) where {T, Tt}
     @assert size(ega) == size(data) == size(out)
 
-    tmp_xy_z = reshape(data, size(data,1)*size(data,2), size(data,3))
-    out_xy_z = reshape(out, size(data,1)*size(data,2), size(data,3))
-    dz = get_derivative_matrix(ega, 3, order)
-    mul!(out_xy_z, tmp_xy_z, dz')
-    return out
+    check_backend(get_weight(ega),out,data)
+    return contract_z!(out,data,get_derivative_matrix(ega,3,order))
 end
 
 
@@ -106,9 +105,9 @@ function laplacian!(
     @assert size(ega) == size(data) == size(out) == size(tmp)
     derivative_y!(tmp, out, ega, data; order=2)
     derivative_x!(tmp, ega, data; order=2)
-    out += tmp
+    out .+= tmp
     derivative_z!(tmp, ega, data; order=2)
-    out += tmp
+    out .+= tmp
     return out
 end
 

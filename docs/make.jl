@@ -24,6 +24,8 @@ makedocs(
         "Milestone 4 Results" => "milestone4-results.md",
         "Restricted Density Functional Theory" => "density-functional-theory.md",
         "Milestone 5 Results" => "milestone5-results.md",
+        "GPU Electronic Structure" => "gpu-electronic-structure.md",
+        "Milestone 6 Results" => "milestone6-results.md",
         "Visualizing Wave Function" => "visualization.md",
         "Toroidal and Poloidal Currents" => "toroidal-poloidal.md"
     ]
