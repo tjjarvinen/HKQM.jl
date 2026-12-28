@@ -14,7 +14,12 @@ function kinetic_action!(out,H,grid,src,scratch,energy_unit)
     scale = kinetic_scale(H,grid,energy_unit,eltype(out))
     fill!(out,zero(eltype(out)))
     for (axis,contract!) in enumerate((contract_x!,contract_y!,contract_z!))
-        contract!(work,src,grid.stiffness[axis])
+        matrix = grid.stiffness[axis]
+        if axis == 2 && length(scratch) == 4 && device_blas(work,src,matrix)
+            packed_y!(work,src,matrix,scratch[3],scratch[4])
+        else
+            contract!(work,src,matrix)
+        end
         mass = grid.mass_matrix === :exact ? grid.mass_factors[axis] : get_weight(grid,axis)
         solve_mass_axis!(work,axis,mass,permuted)
         out .+= scale .* work
@@ -149,27 +154,33 @@ end
 """
     LocalPotentialWorkspace(operator, grid, source; projection=nothing)
 
-Allocate reusable CPU storage. `max_workspace_bytes` bounds the interpolation
+Allocate reusable storage on the source backend. `max_workspace_bytes` bounds the interpolation
 maps and lane buffers. Exact projection needs one additional full-grid buffer.
 Supply a separate compatible projection buffer to share it with another operation.
 """
 function LocalPotentialWorkspace(op::LocalPotential,grid::ElementGridArray,source;
                                  projection=nothing, calculation_type=nothing)
     ndims(grid) == 3 || throw(ArgumentError("local potential application needs three axes"))
+    check_backend(grid.weights,source)
     size(source) == size(grid) || throw(DimensionMismatch("potential field shape"))
     T = isnothing(calculation_type) ?
         float(promote_type(eltype(source),eltype(grid.weights),potential_type(op,grid))) :
         calculation_type
     f = grid_potential(op.potential,grid)
     bound = LocalPotential(f,unit(op),op.quadrature,op.batch_size,op.max_workspace_bytes)
-    B = static_potential(f) ? potential_type(op,grid) : Nothing
+    device = !on_cpu(source)
+    sampled = static_potential(f) || (device && !(f isa ScalarOperator))
+    B = sampled ? potential_type(op,grid) : Nothing
+    f isa ScalarOperator && check_backend(source,f.vals)
     if grid.mass_matrix === :lumped
         bytes = isbitstype(B) ? length(grid)*sizeof(B) : 0
         samples = if B !== Nothing && isbitstype(B) && bytes <= op.max_workspace_bytes
-            map(r -> potential_value(f(r...),unit(op)),grid)
+            sample_grid(r -> potential_value(f(r...),unit(op)),grid)
         else
             nothing
         end
+        device && sampled && isnothing(samples) &&
+            throw(ArgumentError("sampled potential exceeds max_workspace_bytes"))
         return LocalPotentialWorkspace(op,bound,grid,nothing,nothing,nothing,samples,
                                        isnothing(samples) ? 0 : bytes,T)
     end
@@ -194,7 +205,7 @@ function LocalPotentialWorkspace(op::LocalPotential,grid::ElementGridArray,sourc
     bytes <= op.max_workspace_bytes ||
         throw(ArgumentError("potential workspace requires $bytes bytes, exceeding max_workspace_bytes"))
     rules = map(quadrature_axis,spatial,counts)
-    buffers = [PotentialLane(map(l -> Vector{T}(undef,l),lengths)...) for _ in 1:lanes]
+    buffers = [PotentialLane(map(l -> similar(source,T,l),lengths)...) for _ in 1:lanes]
     if isnothing(projection)
         projection = similar(source,T)
     else
@@ -205,15 +216,30 @@ function LocalPotentialWorkspace(op::LocalPotential,grid::ElementGridArray,sourc
     samples = if B !== Nothing && isbitstype(B) && sample_bytes <= op.max_workspace_bytes-bytes
         map(CartesianIndices(map(length,rules))) do e
             x,y,z = ntuple(i -> rules[i][e[i]],3)
-            [potential_value(f(xᵢ,yⱼ,zₖ),unit(op))*wx*wy*wz
+            on_storage(source,[potential_value(f(xᵢ,yⱼ,zₖ),unit(op))*wx*wy*wz
              for (xᵢ,wx) in zip(x.nodes,x.weights), (yⱼ,wy) in zip(y.nodes,y.weights),
-                 (zₖ,wz) in zip(z.nodes,z.weights)]
+                 (zₖ,wz) in zip(z.nodes,z.weights)])
         end
     else
         nothing
     end
+    device && sampled && isnothing(samples) &&
+        throw(ArgumentError("sampled potential exceeds max_workspace_bytes"))
+    device && (rules = device_rules(rules,source))
     return LocalPotentialWorkspace(op,bound,grid,rules,buffers,projection,samples,
                                    bytes+(isnothing(samples) ? 0 : sample_bytes),T)
+end
+
+weight_views((x,y,z)) = (x, reshape(y,1,:), reshape(z,1,1,:))
+
+function device_rules(rules, prototype)
+    return map(rules) do axis
+        map(axis) do rule
+            update = (; Q=on_storage(prototype,rule.Q), weights=on_storage(prototype,rule.weights))
+            hasproperty(rule,:D) && (update = merge(update,(; D=on_storage(prototype,rule.D))))
+            merge(rule,update)
+        end
+    end
 end
 
 local_buffer(buffer, dims...) = reshape(view(buffer,1:prod(dims)),dims)
@@ -241,9 +267,8 @@ function element_load!(lane, pot, src, rules, field_transform, samples)
     elseif pot.potential isa ScalarOperator
         field = local_buffer(lane.field,q...)
         interpolate_element!(field,view(pot.potential.vals,inds...),Q,lane)
-        for k in axes(values,3), j in axes(values,2), i in axes(values,1)
-            @inbounds values[i,j,k] *= field_transform(field[i,j,k])*weights[1][i]*weights[2][j]*weights[3][k]
-        end
+        x,y,z = weight_views(weights)
+        values .*= field_transform.(field) .* x .* y .* z
     else
         x,y,z = map(r -> r.nodes,rules)
         f = pot.potential
@@ -338,6 +363,12 @@ when an energy expectation is desired.
 """
 function kinetic_expectation(qs::QuantumState, H::HamiltonOperatorFreeParticle=HamiltonOperatorFreeParticle())
     grid = require_lobatto(get_elementgrid(qs))
+    if !on_cpu(qs.psi)
+        T = float(promote_type(eltype(qs.psi),eltype(grid.weights)))
+        scratch = tensor_scratch(qs.psi,T)
+        action = kinetic_action!(similar(qs.psi,T),H,grid,qs.psi,scratch,unit(H))
+        return real(metric_dot(grid,qs.psi,action))*unit(qs)^2*unit(H)
+    end
     T = float(promote_type(eltype(qs.psi),eltype(grid.weights)))
     axes = map(Tuple(grid.elements)) do axis
         map(axis.elements,element_ranges(axis)) do element, inds

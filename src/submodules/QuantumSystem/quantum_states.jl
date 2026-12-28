@@ -6,6 +6,7 @@ mutable struct QuantumState{TA,T,N}
     unit::Unitful.FreeUnits
     function QuantumState(aeg::AbstractElementGrid{Taeg, N}, ψ::AbstractArray{T,N}, unit::Unitful.FreeUnits=NoUnits) where {T,N,Taeg}
         @assert size(aeg) == size(ψ)
+        aeg isa ElementGridArray && check_backend(aeg.weights,ψ)
         new{typeof(ψ), T, N}(aeg, ψ, unit)
     end
 end
@@ -43,6 +44,7 @@ get_elementgrid(qs::QuantumState) = qs.elementgrid
 function compatible_grid(a::ElementGridArray, b::ElementGridArray)
     a === b && return true
     return size(a) == size(b) && unit(a) == unit(b) && a.mass_matrix === b.mass_matrix &&
+        get_backend(a.weights) == get_backend(b.weights) &&
         all(zip(a.elements, b.elements)) do (x,y)
             typeof(x) === typeof(y) && length(x.elements) == length(y.elements) &&
                 all(zip(x.elements,y.elements)) do (e,f)

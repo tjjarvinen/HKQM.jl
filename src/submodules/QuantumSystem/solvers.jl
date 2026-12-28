@@ -45,7 +45,7 @@ function block_orthonormalize!(block,grid,metric,scratch)
         for _ in 1:2
             metric_action!(metric,grid,state,scratch)
             for i in 1:j-1
-                coefficients[i] = dot(block[i],metric)
+                coefficients[i] = coefficient_dot(block[i],metric)
             end
             for i in 1:j-1
                 state .-= coefficients[i] .* block[i]
@@ -144,7 +144,7 @@ function projected_spectrum!(work,H,grid,block,V,kinetic,ws)
         action = solver_action!(work,H,grid,block[j],V,kinetic,ws)
         metric_action!(work.metric,grid,action,work.tensor)
         for i in 1:n
-            projected[i,j] = dot(block[i],work.metric)
+            projected[i,j] = coefficient_dot(block[i],work.metric)
         end
     end
     all(isfinite,projected) || return nothing
@@ -157,7 +157,18 @@ function projected_spectrum!(work,H,grid,block,V,kinetic,ws)
     return projected,eigen(Hermitian(projected))
 end
 
-function rotate_block!(block,rotation)
+function rotate_block!(block,rotation, scratch=nothing)
+    if !on_cpu(first(block))
+        scratch = isnothing(scratch) ? similar.(block) : scratch
+        for j in eachindex(block)
+            fill!(scratch[j],zero(eltype(scratch[j])))
+            add_block_column!(scratch[j],block,rotation,j,true)
+        end
+        for j in eachindex(block)
+            copyto!(block[j],scratch[j])
+        end
+        return block
+    end
     row = Vector{eltype(first(block))}(undef,length(block))
     for k in eachindex(first(block))
         for i in eachindex(block)
@@ -175,7 +186,7 @@ function block_overlaps!(work,grid,left,right)
     for j in eachindex(right)
         metric_action!(work.metric,grid,right[j],work.tensor)
         for i in eachindex(left)
-            overlap[i,j] = dot(left[i],work.metric)
+            overlap[i,j] = coefficient_dot(left[i],work.metric)
         end
     end
     return overlap
@@ -346,7 +357,7 @@ function eigensolve(H::AbstractOperator{1},states;
         canonical = rotation === :each_iteration ||
                     (rotation === :periodic && iterations % rotation_interval == 0)
         if canonical
-            rotate_block!(block,spectrum.vectors)
+            rotate_block!(block,spectrum.vectors,next)
             lambda = LinearAlgebra.Diagonal(spectrum.values)
         end
         shifts = effective_shifts(shift_strategy,spectrum.values,μ,floor,canonical)
@@ -421,7 +432,7 @@ function eigensolve(H::AbstractOperator{1},states;
     end
 
     last_history = last(history)
-    last_history.canonical || rotate_block!(block,spectrum.vectors)
+    last_history.canonical || rotate_block!(block,spectrum.vectors,next)
     lambda = LinearAlgebra.Diagonal(spectrum.values)
     final_shifts = effective_shifts(shift_strategy,spectrum.values,μ,floor,true)
     differential = zeros(R,length(block))

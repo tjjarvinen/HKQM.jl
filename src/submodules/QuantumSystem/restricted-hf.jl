@@ -141,13 +141,14 @@ struct RestrictedExchange{G,S,W,P,R} <: AbstractOperator{1}
     lock::ReentrantLock
 end
 
-struct RestrictedFock{H,V,K,A,X,R} <: AbstractHamiltonOperator
+struct RestrictedFock{H,V,K,A,X,R,W} <: AbstractHamiltonOperator
     h::H
     external::V
     exchange::K
     hartree::A
     xc::X
     exchange_fraction::R
+    xc_workspace::W
 end
 
 get_elementgrid(K::RestrictedExchange) = K.grid
@@ -219,7 +220,8 @@ function exchange_operator(sd::SlaterDeterminant,i::Integer)
     return exchange_operator(sd)*sd[i]
 end
 
-function make_fock(h,V,K; hartree=similar(K.workspace.pair),functional=nothing,xc_plan=nothing)
+function make_fock(h,V,K; hartree=similar(K.workspace.pair),functional=nothing,xc_plan=nothing,
+                   xc_integration=nothing,xc_workspace=nothing)
     ws,grid = K.workspace,K.grid
     orbital_density!(hartree,ws.pair,grid,K.occupied,ws.product)
     if iszero(K.interaction)
@@ -229,11 +231,20 @@ function make_fock(h,V,K; hartree=similar(K.workspace.pair),functional=nothing,x
         rhf_poisson!(hartree,grid,ws.pair,ws)
         K.applications.hartree += 1
     end
-    xc = isnothing(functional) ? nothing :
-         xc_integrate(functional,K.occupied,grid,xc_plan,Val(true))
+    xc = if isnothing(functional)
+        nothing
+    else
+        if isnothing(xc_integration)
+            xc_integration = xc_integration_workspace(functional,K.occupied,grid,xc_plan)
+        end
+        xc_integrate(functional,K.occupied,grid,xc_plan,Val(true);workspace=xc_integration)
+    end
     R = typeof(K.interaction)
     fraction = isnothing(functional) ? one(R) : R(functional.exact_exchange)
-    return RestrictedFock(h,V,K,hartree,xc,fraction)
+    if !isnothing(xc) && isnothing(xc_workspace)
+        xc_workspace = xc_action_workspace(xc,ws.action,eltype(ws.action))
+    end
+    return RestrictedFock(h,V,K,hartree,xc,fraction,xc_workspace)
 end
 
 """
@@ -283,13 +294,15 @@ end
 
 function fock_action!(out,F,src,ws)
     add_local_fock!(out,F,src,ws)
-    add_xc!(out,F.xc,src,ws)
+    add_xc!(out,F.xc,src,ws,F.xc_workspace)
     return add_exchange!(out,F.exchange,src,ws,-F.exchange_fraction)
 end
 
-add_xc!(out,::Nothing,src,ws) = out
-function add_xc!(out,xc::XCOperator,src,ws)
-    xc_action!(ws.contribution,xc,src;scratch=first(ws.tensor))
+add_xc!(out,::Nothing,src,ws,workspace) = out
+function add_xc!(out,xc::XCOperator,src,ws,workspace)
+    eltype(workspace.lane.values) === eltype(ws.contribution) ||
+        (workspace = xc_action_workspace(xc,src,eltype(ws.contribution)))
+    xc_action!(ws.contribution,xc,src;scratch=first(ws.tensor),workspace)
     out .+= ws.contribution
     return out
 end
@@ -353,7 +366,7 @@ function occupied_fock!(images,F)
             represented_product!(ws.contribution,grid,F.hartree,s.psi,ws.product)
             out .+= 2 .* ws.contribution
         end
-        add_xc!(out,F.xc,s.psi,ws)
+        add_xc!(out,F.xc,s.psi,ws,F.xc_workspace)
     end
     # Rebuild the inexpensive density for charge and Hartree energy while
     # retaining the single cached Hartree Poisson result.
@@ -425,12 +438,12 @@ orthonormal `SlaterDeterminant`. Hartree and exchange use the existing product
 quadrature; `xc_quadrature` controls the semilocal weak operator.
 """
 function kohn_sham_operator(h::HamiltonOperator,sd::SlaterDeterminant;
-                            functional,xc_quadrature=nothing,kwargs...)
+                            functional,xc_quadrature=nothing,xc_batch_size=1,kwargs...)
     xc = resolve_xc(functional)
     check_dft_interaction(kwargs)
     V = rhf_external(h)
     K = checked_exchange(sd,V;kwargs...)
-    return make_fock(h,V,K;functional=xc,xc_plan=xc_rules(K.grid,xc_quadrature))
+    return make_fock(h,V,K;functional=xc,xc_plan=xc_rules(K.grid,xc_quadrature;batch_size=xc_batch_size))
 end
 
 hartree_quantities(energy) = map(e -> isnothing(e) ? nothing : e*HARTREE,energy)

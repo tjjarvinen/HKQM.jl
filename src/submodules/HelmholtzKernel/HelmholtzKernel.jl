@@ -11,6 +11,7 @@ using Unitful
 using UnitfulAtomic
 
 export AuxiliaryGrid
+export GreenWorkspace
 export build_kernel_tensor_1d
 export apply_helmholtz
 export apply_poisson
@@ -51,10 +52,10 @@ export ElementVector
 export HelmholtzTensor
 export PoissonTensor
 
-struct KernelTensor1D{T,Q}
+struct KernelTensor1D{T,Q,A<:AbstractArray{T,3}}
     nodes::Vector{Q}
     weights::Vector{Q}
-    Tmat::Array{T,3}
+    Tmat::A
 end
 
 include("elements.jl")
@@ -62,6 +63,7 @@ include("greensfunctions.jl")
 include("integrations.jl")
 include("newkernels.jl")
 include("utils.jl")
+include("device.jl")
 include("geensfunctions-new.jl")
 
 

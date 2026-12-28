@@ -77,12 +77,17 @@ function gaussian_accuracy(grid, alpha, center, k, ::Type{S}, arrays, mass_matri
         sum(i -> abs2(T(grid.r[i][I[i]])-T(c[i])),1:3)
     source = [S(gaussian_sample(distances(I,C),C(a),isnothing(κ) ? nothing : C(κ)))
               for I in CartesianIndices(size(grid))]
-    elapsed = @elapsed numerical = isnothing(κ) ? apply_poisson(grid,source; mass_matrix, tail_correction) :
-                                                  apply_helmholtz(grid,source,κ; mass_matrix, tail_correction)
+    source = on_storage(grid.weights,source)
+    elapsed = @elapsed begin
+        numerical = isnothing(κ) ? apply_poisson(grid,source; mass_matrix, tail_correction) :
+                                    apply_helmholtz(grid,source,κ; mass_matrix, tail_correction)
+        synchronize(get_backend(numerical))
+    end
     Q = promote_type(Float64,R,typeof(real(zero(eltype(numerical)))))
     aq = Q(a)
     kq = isnothing(κ) ? nothing : Q(κ)
     reference = [gaussian_reference(distances(I,Q),aq,kq) for I in CartesianIndices(size(grid))]
+    reference = on_storage(grid.weights,reference)
     error = abs.(numerical .- reference)
     max_error, location = findmax(error)
     weights = get_weight(grid)

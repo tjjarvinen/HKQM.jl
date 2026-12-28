@@ -112,7 +112,7 @@ function gaussian_orbitals(grid,orbitals)
         !isempty(terms) && all(t -> t isa CartesianGaussian,terms) ||
             throw(ArgumentError("each orbital needs at least one CartesianGaussian term"))
         R = any(g -> g.coefficient isa Complex,terms) ? Complex{T} : T
-        QuantumState(grid,map(r -> R(sum(g -> g((scale .* r)...),terms)),grid))
+        QuantumState(grid,sample_grid(r -> R(sum(g -> g((scale .* r)...),terms)),grid))
     end
     return orthonormalize!(states)
 end

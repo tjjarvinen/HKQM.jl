@@ -81,7 +81,7 @@ function restricted_scf(h,states,initialization,functional;strategy::Symbol=:orb
                         maxiter::Int=200,energy_tol=1e-8,overlap_tol=1e-6,residual_tol=1e-6,
                         shift=-1,damping=1,inner_options=(;),allow_inexact_inner=false,
                         exterior_energy=0,verbosity::Int=1,io::IO=stderr,
-                        xc_quadrature=nothing,kwargs...)
+                        xc_quadrature=nothing,xc_batch_size=1,kwargs...)
     start = time_ns()
     method = isnothing(functional) ? "RHF" : "DFT"
     isnothing(functional) || check_dft_interaction(kwargs)
@@ -92,7 +92,10 @@ function restricted_scf(h,states,initialization,functional;strategy::Symbol=:orb
     sd = states isa SlaterDeterminant ? states : SlaterDeterminant(collect(states))
     K = checked_exchange(sd,V;kwargs...)
     grid,ws = K.grid,K.workspace
-    xc_plan = isnothing(functional) ? nothing : xc_rules(grid,xc_quadrature)
+    xc_plan = isnothing(functional) ? nothing : xc_rules(grid,xc_quadrature;batch_size=xc_batch_size)
+    xc_integration = isnothing(xc_plan) ? nothing :
+        xc_integration_workspace(functional,K.occupied,grid,xc_plan)
+    xc_workspace = nothing
     R = typeof(real(zero(eltype(ws.action))))
     R in (Float32,Float64) || throw(ArgumentError("$method eigendecomposition needs Float32 or Float64"))
     μ = energy_parameter(shift,R)
@@ -128,7 +131,8 @@ function restricted_scf(h,states,initialization,functional;strategy::Symbol=:orb
     local F, current, skew, orthogonality, invariant_ok, raw_lambda
     while true
         construction = time_ns()
-        F = make_fock(h,V,K;hartree,functional,xc_plan)
+        F = make_fock(h,V,K;hartree,functional,xc_plan,xc_integration,xc_workspace)
+        xc_workspace = F.xc_workspace
         fock_seconds += (time_ns()-construction)/1e9
         current = occupied_fock!(images,F)
         delta = isempty(history) ? nothing : abs(current.energy.total-ustrip(last(history).energy.total))
@@ -265,7 +269,7 @@ function rhf_initial_states(grid,n,width,::Type{T}) where T
         end
         degree += 1
     end
-    return [QuantumState(grid,map(grid) do r
+    return [QuantumState(grid,sample_grid(grid) do r
                 xyz = (r .- center) ./ scales
                 T(exp(-sum(abs2,xyz)/2)*prod(xyz .^ powers))
             end) for powers in exponents[1:n]]
