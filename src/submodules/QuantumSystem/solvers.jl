@@ -36,7 +36,7 @@ end
 function block_orthonormalize!(block,grid,metric,scratch)
     T = eltype(metric)
     R = typeof(real(zero(T)))
-    threshold = 64eps(R)*length(block)
+    threshold = 64eps(typeof(xc_primal(zero(R))))*length(block)
     coefficients = Vector{T}(undef,length(block))
     for j in eachindex(block)
         state = block[j]
@@ -107,6 +107,15 @@ function energy_parameter(value,::Type{R}) where R
     return R(value)
 end
 
+function exterior_parameter(value,R)
+    isnothing(value) && return nothing
+    e = energy_parameter(value,R)
+    isfinite(e) || throw(ArgumentError("exterior_energy must be finite"))
+    return e
+end
+
+below_exterior(e,exterior) = isnothing(exterior) || e < exterior
+
 function energy_coefficients!(out,op,grid,src)
     state = op*QuantumState(grid,src)
     check_grid(grid,get_elementgrid(state))
@@ -126,11 +135,38 @@ end
 
 potential_coefficients!(out,op,grid,src,ws) = energy_coefficients!(out,op,grid,src)
 
+function one_electron_type(h,grid,prototype,V,initial_type=eltype(prototype))
+    T = float(promote_type(eltype(grid.weights),initial_type,magnetic_type(h)))
+    h isa LocalHamiltonian && V isa LocalPotential &&
+        return float(promote_type(T,potential_type(V,grid)))
+    trial = QuantumState(grid,T.(prototype))
+    action_type = h isa LocalHamiltonian ? T : eltype((h*trial).psi)
+    source_type = isnothing(V) ? T : V isa LocalPotential ? potential_type(V,grid) : eltype((V*trial).psi)
+    return float(promote_type(T,action_type,source_type))
+end
+
+solver_workspace(prototype,T,h) =
+    (; action=similar(prototype,T),metric=similar(prototype,T),
+       tensor=tensor_scratch(prototype,T),magnetic=magnetic_workspace(h,prototype,T))
+
+solver_potential_workspace(V,grid,work) = V isa LocalPotential ?
+    LocalPotentialWorkspace(V,grid,work.action; projection=first(work.tensor),
+                            calculation_type=eltype(work.action)) : nothing
+
+function add_magnetic_source!(out,H,grid,src,work)
+    if H isa MagneticHamiltonian
+        magnetic_action!(work.metric,H,grid,src,work.magnetic,first(work.tensor))
+        out .+= work.metric
+    end
+    return out
+end
+
 function solver_action!(work,H,grid,src,V,kinetic,ws)
-    if H isa HamiltonOperator
+    if H isa LocalHamiltonian
         kinetic_action!(work.action,kinetic,grid,src,work.tensor,u"hartree")
         potential_coefficients!(work.metric,V,grid,src,ws)
         work.action .+= work.metric
+        add_magnetic_source!(work.action,H,grid,src,work)
     else
         energy_coefficients!(work.action,H,grid,src)
     end
@@ -226,6 +262,12 @@ function add_block_column!(out,block,coefficients,column,scale)
     return out
 end
 
+function residual_step!(out,work,grid,orbital,shift,a,tail,damping)
+    apply_resolvent!(out,work,grid,shift,a,tail)
+    out .= orbital .- damping .* out
+    return out
+end
+
 function apply_resolvent!(out,work,grid,shift,a,tail)
     k = sqrt(-shift/a)
     green_load!(out,grid,work.action,k,work.tensor,tail)
@@ -234,8 +276,9 @@ function apply_resolvent!(out,work,grid,shift,a,tail)
     return out
 end
 
-function integral_image!(out,work,grid,block,lambda,j,V,ws,shift,a,tail)
+function integral_image!(out,work,H,grid,block,lambda,j,V,ws,shift,a,tail)
     potential_coefficients!(work.action,V,grid,block[j],ws)
+    add_magnetic_source!(work.action,H,grid,block[j],work)
     work.action .= .-work.action .- shift .* block[j]
     add_block_column!(work.action,block,lambda,j,1)
     return apply_resolvent!(out,work,grid,shift,a,tail)
@@ -281,7 +324,8 @@ function eigensolve(H::AbstractOperator{1},states;
                     shift_strategy::Symbol=:fixed, shift=-1, shift_floor=1e-4,
                     update::Symbol=:residual, damping=1, verbosity::Int=1, io::IO=stderr,
                     integral_cadence::Int=0, tail_correction=nothing,
-                    potential=nothing, kinetic=nothing)
+                    potential=nothing, kinetic=nothing,
+                    exterior_energy=H isa MagneticHamiltonian ? nothing : 0)
     start = time_ns()
     grid = require_lobatto(check_initial_states(states))
     maxiter >= 0 && rotation_interval > 0 && integral_cadence >= 0 ||
@@ -290,9 +334,9 @@ function eigensolve(H::AbstractOperator{1},states;
     shift_strategy in (:fixed,:adaptive,:orbital) || throw(ArgumentError("invalid shift strategy"))
     update in (:residual,:direct) || throw(ArgumentError("invalid update strategy"))
     0 <= verbosity <= 2 || throw(ArgumentError("verbosity must be 0, 1 or 2"))
-    if H isa HamiltonOperator
+    if H isa LocalHamiltonian
         isnothing(potential) && isnothing(kinetic) ||
-            throw(ArgumentError("HamiltonOperator already supplies its kinetic and potential terms"))
+            throw(ArgumentError("Hamiltonian already supplies its kinetic and potential terms"))
         potential, kinetic = H.V, H.T
     end
     update === :direct && isnothing(potential) &&
@@ -302,20 +346,15 @@ function eigensolve(H::AbstractOperator{1},states;
         throw(ArgumentError("kinetic must be a HamiltonOperatorFreeParticle"))
     V = isnothing(potential) ? nothing : potential_operator(potential)
 
-    T = float(promote_type(eltype(grid.weights),map(s -> eltype(s.psi),states)...))
-    if H isa HamiltonOperator && V isa LocalPotential
-        T = float(promote_type(T,potential_type(V,grid)))
-    else
-        probe = QuantumState(grid,T.(first(states).psi))
-        T = float(promote_type(T,eltype((H*probe).psi),
-                              isnothing(V) ? T : eltype((V*probe).psi)))
-    end
+    initial_type = promote_type(map(s -> eltype(s.psi),states)...)
+    T = one_electron_type(H,grid,first(states).psi,V,initial_type)
     T = promote_type(T,kernel_calculation_type(first(states).psi,grid.Ttensor,zero(real(zero(T)))))
     R = typeof(real(zero(T)))
     R in (Float32,Float64) ||
         throw(ArgumentError("the block eigensolver uses Float32 or Float64 small-matrix eigendecomposition"))
     μ = energy_parameter(shift,R)
     floor = energy_parameter(shift_floor,R)
+    exterior = exterior_parameter(exterior_energy,R)
     η = R(damping)
     isfinite(μ) && μ < 0 && isfinite(floor) && floor > 0 ||
         throw(ArgumentError("shift must be strictly negative and shift_floor positive"))
@@ -336,12 +375,10 @@ function eigensolve(H::AbstractOperator{1},states;
     block = [T.(s.psi) .* R(ustrip(input_unit,one(R)*unit(s))) for s in states]
     next = similar.(block)
     prototype = first(block)
-    work = (; action=similar(prototype),metric=similar(prototype),tensor=tensor_scratch(prototype,T))
+    work = solver_workspace(prototype,T,H)
     block_orthonormalize!(block,grid,work.metric,work.tensor) ||
         throw(ArgumentError("initial state block is rank deficient"))
-    ws = V isa LocalPotential ?
-        LocalPotentialWorkspace(V,grid,prototype; projection=first(work.tensor), calculation_type=T) :
-        nothing
+    ws = solver_potential_workspace(V,grid,work)
     initial_orthogonality = orthogonality_error(work,grid,block)
     initial = projected_spectrum!(work,H,grid,block,V,kinetic,ws)
     isnothing(initial) && throw(ArgumentError("initial Hamiltonian action is nonfinite"))
@@ -368,7 +405,7 @@ function eigensolve(H::AbstractOperator{1},states;
         advance = iterations < maxiter
         for j in eachindex(block)
             if measure_integral
-                integral_image!(next[j],work,grid,block,lambda,j,V,ws,shifts[j],a,tail)
+                integral_image!(next[j],work,H,grid,block,lambda,j,V,ws,shifts[j],a,tail)
                 applications[j] += 1
                 work.action .= next[j] .- block[j]
                 integral[j] = residual_norm(work,grid,work.action)
@@ -376,9 +413,8 @@ function eigensolve(H::AbstractOperator{1},states;
             differential_column!(work,H,grid,block,lambda,j,V,kinetic,ws)
             differential[j] = residual_norm(work,grid,work.action)
             if advance && update === :residual
-                apply_resolvent!(next[j],work,grid,shifts[j],a,tail)
+                residual_step!(next[j],work,grid,block[j],shifts[j],a,tail,η)
                 applications[j] += 1
-                next[j] .= block[j] .- η .* next[j]
             elseif advance
                 next[j] .= (1-η) .* block[j] .+ η .* next[j]
             end
@@ -410,7 +446,7 @@ function eigensolve(H::AbstractOperator{1},states;
             break
         end
         if criteria_met(etol,energy_change) && criteria_met(stol,overlap) && criteria_met(rtol,primary)
-            status = all(e -> e < 0,spectrum.values) ? :converged : :unbound_candidates
+            status = all(e -> below_exterior(e,exterior),spectrum.values) ? :converged : :unbound_candidates
             break
         end
         advance || break
@@ -441,7 +477,7 @@ function eigensolve(H::AbstractOperator{1},states;
         differential_column!(work,H,grid,block,lambda,j,V,kinetic,ws)
         differential[j] = residual_norm(work,grid,work.action)
         if !isnothing(integral)
-            integral_image!(next[j],work,grid,block,lambda,j,V,ws,final_shifts[j],a,tail)
+            integral_image!(next[j],work,H,grid,block,lambda,j,V,ws,final_shifts[j],a,tail)
             applications[j] += 1
             work.action .= next[j] .- block[j]
             integral[j] = residual_norm(work,grid,work.action)
@@ -452,7 +488,7 @@ function eigensolve(H::AbstractOperator{1},states;
     if status === :converged && !criteria_met(rtol,LinearAlgebra.norm(final_primary))
         status = :final_residual
     end
-    state_status = [!isfinite(r) ? :nonfinite : e >= 0 ? :unbound_candidate :
+    state_status = [!isfinite(r) ? :nonfinite : !below_exterior(e,exterior) ? :unbound_candidate :
         block_checks && criteria_met(rtol,r) ? :converged : :not_converged
         for (e,r) in zip(spectrum.values,final_primary)]
     diagnostics = (; state_status, differential_residuals=differential .* u"hartree",

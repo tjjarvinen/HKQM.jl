@@ -105,14 +105,14 @@ mutable struct RHFApplications
     trial_exchange::Int
 end
 
-function rhf_workspace(grid,prototype,T,V,interaction,tail_correction,product_options)
+function rhf_workspace(grid,prototype,T,V,interaction,tail_correction,product_options,h)
     tensor = tensor_scratch(prototype,T)
     R = typeof(real(zero(T)))
     product = product_workspace(grid,prototype,T,first(tensor);product_options...)
     external = isnothing(V) ? nothing :
         LocalPotentialWorkspace(V,grid,prototype;projection=first(tensor),calculation_type=T)
     tail = tail_factor(grid,tail_correction,R)
-    return (; tensor, product, external, tail, scale=coulomb_scale(grid,R)*interaction,
+    return (; tensor, product, external, tail, magnetic=magnetic_workspace(h,prototype,T), scale=coulomb_scale(grid,R)*interaction,
             action=similar(prototype,T), metric=similar(prototype,T),
             pair=similar(prototype,T), potential=similar(prototype,T),
             contribution=similar(prototype,T))
@@ -158,8 +158,8 @@ Unitful.unit(::Union{RestrictedExchange,RestrictedFock}) = HARTREE
 Unitful.dimension(::RestrictedExchange) = dimension(HARTREE)
 Base.adjoint(op::Union{RestrictedExchange,RestrictedFock}) = op
 
-function rhf_type(grid,prototype,V)
-    T = float(promote_type(eltype(grid.weights),
+function rhf_type(grid,prototype,V,h)
+    T = float(promote_type(eltype(grid.weights),magnetic_type(h),
                            kernel_calculation_type(prototype,grid.Ttensor,nothing),
                            isnothing(V) ? eltype(prototype) : potential_type(V,grid)))
     return promote_type(T,kernel_calculation_type(prototype,grid.Ttensor,zero(real(zero(T)))))
@@ -192,17 +192,23 @@ function rhf_external(H)
     return LocalPotential(f,unit(V),V.quadrature,V.batch_size,V.max_workspace_bytes)
 end
 
-function checked_exchange(sd,V; interaction_scale=1, tail_correction=get_elementgrid(sd).tail_correction,
+function checked_exchange(sd,V,h=nothing; interaction_scale=1, tail_correction=get_elementgrid(sd).tail_correction,
                           quadrature=nothing,batch_size=1,max_workspace_bytes=16*1024^2)
     grid = require_lobatto(check_initial_states(sd))
     validate_occupied(sd,grid)
-    T = rhf_type(grid,first(sd).psi,V)
+    T = rhf_type(grid,first(sd).psi,V,h)
     R = typeof(real(zero(T)))
     scale = R(interaction_scale)
     isfinite(scale) && scale >= 0 || throw(ArgumentError("invalid interaction_scale"))
     states = [QuantumState(grid,T.(s.psi)) for s in sd]
+    # Coefficients normalized in a lower precision can miss the tighter
+    # invariant after promotion, even though their original metric was valid.
+    scalar_type(C) = typeof(xc_primal(real(zero(C))))
+    if scalar_type(eltype(first(sd).psi)) !== scalar_type(T)
+        orthonormalize!(states)
+    end
     product_options = (; quadrature,batch_size,max_workspace_bytes)
-    ws = rhf_workspace(grid,first(states).psi,T,V,scale,tail_correction,product_options)
+    ws = rhf_workspace(grid,first(states).psi,T,V,scale,tail_correction,product_options,h)
     return RestrictedExchange(grid,states,ws,product_options,scale,tail_correction,
                               RHFApplications(0,0,0),ReentrantLock())
 end
@@ -248,15 +254,15 @@ function make_fock(h,V,K; hartree=similar(K.workspace.pair),functional=nothing,x
 end
 
 """
-    fock_operator(h::HamiltonOperator, occupied; quadrature=nothing, ...)
+    fock_operator(h::LocalHamiltonian, occupied; quadrature=nothing, ...)
 
 Construct the fixed closed-shell operator `h + 2J - K`. The occupied orbitals
 and numerical external potential are copied. Callable potentials must remain
 static. Set `interaction_scale=0` for the noninteracting reference.
 """
-function fock_operator(h::HamiltonOperator,sd::SlaterDeterminant;kwargs...)
+function fock_operator(h::LocalHamiltonian,sd::SlaterDeterminant;kwargs...)
     V = rhf_external(h)
-    return make_fock(h,V,checked_exchange(sd,V;kwargs...))
+    return make_fock(h,V,checked_exchange(sd,V,h;kwargs...))
 end
 
 function exchange_pair!(ws,K,left,right)
@@ -282,9 +288,18 @@ function one_electron!(out,F,src,ws)
     return out
 end
 
+function magnetic_fock!(out,F,src,ws)
+    h = F.h
+    h isa MagneticHamiltonian || return nothing
+    magnetic_action!(ws.potential,h,get_elementgrid(F),src,ws.magnetic,first(ws.tensor))
+    out .+= ws.potential
+    return ws.potential
+end
+
 function add_local_fock!(out,F,src,ws)
     one_electron!(out,F,src,ws)
     out .+= ws.contribution
+    magnetic_fock!(out,F,src,ws)
     if !iszero(F.exchange.interaction)
         represented_product!(ws.contribution,get_elementgrid(F),F.hartree,src,ws.product)
         out .+= 2 .* ws.contribution
@@ -307,18 +322,18 @@ function add_xc!(out,xc::XCOperator,src,ws,workspace)
     return out
 end
 
-function operator_workspace(K,V,src)
+function operator_workspace(K,V,src,h)
     ws = K.workspace
     T = promote_type(eltype(ws.action),eltype(src))
     T === eltype(ws.action) && return ws
-    return rhf_workspace(K.grid,src,T,V,K.interaction,K.tail_correction,K.product_options)
+    return rhf_workspace(K.grid,src,T,V,K.interaction,K.tail_correction,K.product_options,h)
 end
 
 function (op::Union{RestrictedExchange,RestrictedFock})(trial::QuantumState)
     K,V = op isa RestrictedFock ? (op.exchange,op.external) : (op,nothing)
     check_grid(K.grid,get_elementgrid(trial))
     out = lock(K.lock) do
-        ws = operator_workspace(K,V,trial.psi)
+        ws = operator_workspace(K,V,trial.psi,op isa RestrictedFock ? op.h : nothing)
         out = similar(ws.action)
         if op isa RestrictedFock
             fock_action!(out,op,trial.psi,ws)
@@ -337,7 +352,7 @@ function energy_coefficients!(out,F::RestrictedFock,grid,src)
     check_grid(grid,get_elementgrid(F))
     K = F.exchange
     lock(K.lock) do
-        ws = operator_workspace(K,F.external,src)
+        ws = operator_workspace(K,F.external,src,F.h)
         check_destination(out,eltype(ws.action))
         fock_action!(out,F,src,ws)
     end
@@ -345,9 +360,9 @@ function energy_coefficients!(out,F::RestrictedFock,grid,src)
 end
 
 function checked_real(x,scale=abs(x))
-    R = typeof(real(x))
+    R = typeof(xc_primal(real(x)))
     isfinite(x) || return real(x)
-    abs(imag(x)) <= 128eps(R)*max(one(R),scale) ||
+    abs(xc_primal(imag(x))) <= 128eps(R)*max(one(R),xc_primal(scale)) ||
         throw(ArgumentError("expected a real RHF expectation, got $x"))
     return real(x)
 end
@@ -356,12 +371,14 @@ function occupied_fock!(images,F)
     K = F.exchange
     grid,ws,states = K.grid,K.workspace,K.occupied
     T = eltype(ws.action)
-    kinetic = external = exchange = zero(real(zero(T)))
+    kinetic = external = magnetic = exchange = zero(real(zero(T)))
     for (out,s) in zip(images,states)
         one_electron!(out,F,s.psi,ws)
         kinetic += checked_real(metric_dot(grid,s.psi,out,ws.metric,ws.tensor))
         external += checked_real(metric_dot(grid,s.psi,ws.contribution,ws.metric,ws.tensor))
         out .+= ws.contribution
+        field = magnetic_fock!(out,F,s.psi,ws)
+        isnothing(field) || (magnetic += checked_real(metric_dot(grid,s.psi,field,ws.metric,ws.tensor)))
         if !iszero(K.interaction)
             represented_product!(ws.contribution,grid,F.hartree,s.psi,ws.product)
             out .+= 2 .* ws.contribution
@@ -392,23 +409,25 @@ function occupied_fock!(images,F)
     end
     kinetic *= 2
     external *= 2
+    magnetic *= 2
     semilocal = isnothing(F.xc) ? zero(kinetic) : F.xc.energy
     scaled_exchange = F.exchange_fraction*exchange
-    total = kinetic+external+hartree+semilocal+scaled_exchange
+    total = kinetic+external+magnetic+hartree+semilocal+scaled_exchange
     block = [s.psi for s in states]
     lambda = block_overlaps!(ws,grid,block,images)
     energy = if isnothing(F.xc)
-        trace = (kinetic+external)/2 + checked_real(sum(diag(lambda)),opnorm(lambda,Inf))
+        trace = (kinetic+external+magnetic)/2 + checked_real(sum(diag(lambda)),opnorm(lambda,Inf))
         (; kinetic,external,hartree,exchange,total,trace)
     else
         (; kinetic,external,hartree,semilocal_xc=semilocal,
            unscaled_exchange=iszero(F.exchange_fraction) ? nothing : exchange,
            exchange=scaled_exchange,total)
     end
+    F.h isa MagneticHamiltonian && (energy = merge(energy,(; magnetic)))
     return (; lambda,energy,electrons)
 end
 
-function fock_matrix(sd::SlaterDeterminant,H::HamiltonOperator)
+function fock_matrix(sd::SlaterDeterminant,H::LocalHamiltonian)
     F = fock_operator(H,sd)
     images = [similar(F.hartree) for _ in sd]
     return occupied_fock!(images,F).lambda .* HARTREE
@@ -420,13 +439,13 @@ end
 Evaluate the discrete electronic energy and its components as Unitful
 hartree quantities, including the independent occupied-trace expression.
 """
-function hf_energy_components(h::HamiltonOperator,sd::SlaterDeterminant;kwargs...)
+function hf_energy_components(h::LocalHamiltonian,sd::SlaterDeterminant;kwargs...)
     F = fock_operator(h,sd;kwargs...)
     images = [similar(F.hartree) for _ in sd]
     return map(e -> e*HARTREE,occupied_fock!(images,F).energy)
 end
 
-hf_energy(sd::SlaterDeterminant,H::HamiltonOperator;kwargs...) =
+hf_energy(sd::SlaterDeterminant,H::LocalHamiltonian;kwargs...) =
     hf_energy_components(H,sd;kwargs...).total
 
 
@@ -437,12 +456,12 @@ Construct the fixed restricted generalized Kohn–Sham operator for a metric-
 orthonormal `SlaterDeterminant`. Hartree and exchange use the existing product
 quadrature; `xc_quadrature` controls the semilocal weak operator.
 """
-function kohn_sham_operator(h::HamiltonOperator,sd::SlaterDeterminant;
+function kohn_sham_operator(h::LocalHamiltonian,sd::SlaterDeterminant;
                             functional,xc_quadrature=nothing,xc_batch_size=1,kwargs...)
     xc = resolve_xc(functional)
     check_dft_interaction(kwargs)
     V = rhf_external(h)
-    K = checked_exchange(sd,V;kwargs...)
+    K = checked_exchange(sd,V,h;kwargs...)
     return make_fock(h,V,K;functional=xc,xc_plan=xc_rules(K.grid,xc_quadrature;batch_size=xc_batch_size))
 end
 
@@ -455,7 +474,7 @@ Evaluate fixed-block restricted DFT electronic energies in hartrees.
 `semilocal_xc` is the Libxc integral, `exchange` is scaled exact exchange,
 and `unscaled_exchange` is missing (`nothing`) for pure semilocal DFT.
 """
-function dft_energy_components(h::HamiltonOperator,sd::SlaterDeterminant;kwargs...)
+function dft_energy_components(h::LocalHamiltonian,sd::SlaterDeterminant;kwargs...)
     F = kohn_sham_operator(h,sd;kwargs...)
     images = [similar(F.hartree) for _ in sd]
     return hartree_quantities(occupied_fock!(images,F).energy)

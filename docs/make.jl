@@ -26,6 +26,8 @@ makedocs(
         "Milestone 5 Results" => "milestone5-results.md",
         "GPU Electronic Structure" => "gpu-electronic-structure.md",
         "Milestone 6 Results" => "milestone6-results.md",
+        "Magnetic Calculations" => "magnetic-calculations.md",
+        "Milestone 7 Results" => "milestone7-results.md",
         "Visualizing Wave Function" => "visualization.md",
         "Toroidal and Poloidal Currents" => "toroidal-poloidal.md"
     ]
