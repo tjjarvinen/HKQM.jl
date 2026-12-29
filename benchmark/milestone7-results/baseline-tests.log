@@ -1,0 +1,60 @@
+Test Summary: | Pass  Total  Time
+Elements      |    5      5  0.9s
+Test Summary: | Pass  Total  Time
+ElementVector |    9      9  0.4s
+Test Summary: | Pass  Total  Time
+ElementVector |    9      9  0.0s
+Test Summary: | Pass  Total  Time
+ElementGrids  |   22     22  6.3s
+Test Summary:      | Pass  Total  Time
+ElementGridVectors |   28     28  1.4s
+Test Summary:    | Pass  Total   Time
+ElementGridArray |    7      7  10.1s
+Test Summary:  | Pass  Total  Time
+Quantum States |   12     12  2.8s
+Test Summary: | Pass  Total  Time
+Operators     |    7      7  4.5s
+Test Summary:            | Pass  Total   Time
+Analytic Gaussian blocks |   33     33  23.7s
+Test Summary:                    | Pass  Total  Time
+Auxiliary grid and mass matrices |   27     27  6.6s
+Test Summary:                           | Pass  Total   Time
+Promoted source and Helmholtz parameter |   69     69  28.0s
+Test Summary:                    | Pass  Total  Time
+Unitful wrappers and diagnostics |   26     26  2.9s
+Test Summary:                  | Pass  Total  Time
+Resolved full-space benchmarks |    7      7  2.9s
+Test Summary:                                           | Pass  Total   Time
+Grid metric, Lobatto stiffness and projected potentials |   31     31  10.5s
+Test Summary:                         | Pass  Total  Time
+Leading auxiliary tail load and units |   35     35  7.4s
+Test Summary:                                          | Pass  Total  Time
+Unitful kinetic and legacy Gaussian kinetic regression |    3      3  2.2s
+Test Summary:            | Pass  Total  Time
+Block bound-state solver |   30     30  9.9s
+Test Summary:                                               | Pass  Total  Time
+Float32 complex solver and independent convergence controls |    6      6  5.2s
+Test Summary:                                               | Pass  Total   Time
+RHF projected products and independent fixed-grid reference |   77     77  25.5s
+Test Summary:                                             | Pass  Total   Time
+RHF initialization, restart, precision and physical units |   20     20  14.6s
+Test Summary:                                     | Pass  Total  Time
+Isolated geometry, occupation and point repulsion |   28     28  3.1s
+Test Summary:                | Pass  Total  Time
+Smoothed nuclear mathematics |  124    124  9.5s
+Test Summary:                                       | Pass  Total   Time
+Callable Galerkin multiplication and Gaussian seeds |   43     43  10.4s
+Test Summary:                          | Pass  Total   Time
+Isolated electronic solver integration |   25     25  17.7s
+Test Summary:                  | Pass  Total  Time
+Milestone 4 measurement record |    7      7  6.1s
+Test Summary:                                       | Pass  Total   Time
+Libxc functional metadata and pointwise derivatives |  160    160  12.6s
+Test Summary:                                                 | Pass  Total     Time
+Weak semilocal XC, shared nodes, units and orbital variations |  128    128  1m03.7s
+Test Summary:                                                    | Pass  Total   Time
+Restricted DFT electronic structure and hybrid energy accounting |   66     66  43.9s
+Test Summary:                              | Pass  Total  Time
+Milestone 6 workspaces and batching on CPU |    9      9  1.7s
+Test Summary:                          | Pass  Total  Time
+Milestone 6 fixed-state HF derivatives |    2      2  4.1s

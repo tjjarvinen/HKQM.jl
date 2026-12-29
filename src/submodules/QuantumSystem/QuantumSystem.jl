@@ -30,6 +30,12 @@ module QuantumSystem
     export DerivativeOperator
     export HamiltonOperator
     export HamiltonOperatorFreeParticle
+    export MagneticHamiltonian, uniform_vector_potential
+    export ATOMIC_MAGNETIC_FIELD, ATOMIC_CURRENT, ATOMIC_VECTOR_POTENTIAL
+    export MagneticResponse, magnetic_response, uniform_magnetic_response, cartesian_magnetic_response
+    export current_response, magnetizability, response_states, response_energy
+    export CurrentField, current_density, combine_currents, current_magnitude, current_divergence
+    export current_continuity, orbital_magnetic_moment, azimuthal_current, current_flux
     export HamiltonOperatorMagneticField
     export LaplaceOperator
     export LocalPotential, LocalPotentialWorkspace, apply_potential!, kinetic_expectation
@@ -74,12 +80,15 @@ module QuantumSystem
     include("galerkin-operators.jl")
     include("utils.jl")
     include("electronic_structure.jl")
-    include("solvers.jl")
     include("xc-library.jl")
     include("xc-functional.jl")
     include("xc-galerkin.jl")
+    include("magnetic-operator.jl")
+    include("solvers.jl")
     include("restricted-hf.jl")
     include("rhf-solver.jl")
+    include("current-fields.jl")
+    include("magnetic-response.jl")
     include("test-accuracy.jl")
     include("nuclear-fields.jl")
     include("isolated-systems.jl")
