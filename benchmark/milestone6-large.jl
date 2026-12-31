@@ -80,8 +80,8 @@ function large_green(grid,source,metadata)
     workspace = GreenWorkspace(grid,source)
     load = similar(source)
     result = Dict{Symbol,Any}()
-    for (name,apply) in ((:poisson,()->apply_poisson!(load,source,grid;workspace)),
-                         (:helmholtz,()->apply_helmholtz!(load,source,grid,ftype(.4);workspace)))
+    for (name,apply) in ((:poisson,()->poisson_load!(load,grid,source;workspace)),
+                         (:helmholtz,()->helmholtz_load!(load,grid,source,ftype(.4);workspace)))
         row,_ = measure(apply,string(name,"_raw_reused"),grid,metadata)
         row["owned_workspace_bytes"] = sum(a -> length(a)*sizeof(eltype(a)),workspace.scratch)
         # Compare the complete fields across CPU and GPU after timing.

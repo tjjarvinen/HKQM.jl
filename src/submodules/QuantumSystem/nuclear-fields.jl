@@ -371,3 +371,23 @@ end
 function grid_potential(v::LocalFields,grid)
     return GridLocalFields(LocalFields(map(f -> grid_potential(f,grid),v.fields)))
 end
+
+# A stateless radial model can implement radial_energy directly. Models that
+# resolve element-specific parameters can specialize resolve_radial.
+resolve_radial(model::NuclearModel,Z,cache) = model
+
+function Base.show(io::IO,v::NuclearPotential)
+    print(io,"NuclearPotential(",length(v.nuclei)," nuclei, total charge ",
+          sum(n -> n.Z,v.nuclei)," e; coordinates in bohr, energy in hartree)")
+end
+
+function Base.show(io::IO,::MIME"text/plain",v::NuclearPotential)
+    show(io,v)
+    for (i,n) in enumerate(v.nuclei)
+        print(io,"\n  ",i,"  Z=",n.Z,"  ",n.center,"  ")
+        show(io,n.radial)
+    end
+end
+
+coordinate_callable(::Union{AtomicLocalField,LocalFields},u) =
+    throw(ArgumentError("set coordinate_unit on ordinary callables; atomic fields use bohr"))

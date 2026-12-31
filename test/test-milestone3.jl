@@ -125,7 +125,7 @@ end
     @test_throws ArgumentError fock_operator(h,sd)*indicated[1]
 
     single = ElementGridSymmetricBox(Float32,12f0*u"bohr",2,6;mass_matrix=:exact)
-    numerical = ScalarOperator(single,map(r -> Float32(potential(r...)),single);unit=u"hartree")
+    numerical = ScalarField(single,map(r -> Float32(potential(r...)),single);unit=u"hartree")
     single_h = HamiltonOperator(numerical)
     single_trial = QuantumState(single,ComplexF32.(sd[1].psi))
     single_result = rhf(single_h,single_trial;common...,residual_tol=8f-5,

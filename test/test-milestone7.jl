@@ -1,7 +1,7 @@
 using Test
 using LinearAlgebra
 import HKQM
-using HKQM: @u_str, UnitfulAtomic, ustrip, uconvert
+using HKQM: @u_str, UnitfulAtomic, ustrip, uconvert, unit
 using HKQM.HelmholtzKernel, HKQM.QuantumSystem
 include("../examples/magnetic-models.jl")
 include("../examples/current-export.jl")
@@ -32,7 +32,7 @@ end
         sampled = ntuple(d -> M7H.sample_grid(r -> A(r...)[d],grid),3)
         mgrid = MagneticHamiltonian(h,grid,sampled)
         @test (mgrid*s).psi ≈ (m*s).psi rtol=tol
-        operators = map(v -> ScalarOperator(grid,v),sampled)
+        operators = map(v -> ScalarField(grid,v),sampled)
         @test (MagneticHamiltonian(h,grid,operators)*s).psi ≈ (m*s).psi rtol=tol
         mzero = MagneticHamiltonian(h,grid,uniform_vector_potential((0,0,0)))
         @test (mzero*s).psi ≈ (h*s).psi atol=tol
@@ -66,7 +66,8 @@ end
         flux = current_flux(j,1,2;sign=-1)
         @test ustrip(flux/(j.scale*(1u"bohr")^2)) ≈ -32 rtol=tol
         signed = azimuthal_current(j,(0,0,1))
-        @test signed[1,end,1] < 0
+        @test signed[1,end,1] < zero(signed[1,end,1])
+        @test unit(signed) == unit(j)
     end
 
     grid = magnetic_model_grid(;radius=2,order=3,fractions=(-1,-.3,1))
@@ -76,11 +77,11 @@ end
         file=export_current_vtr(joinpath(directory,"test.vtr"),grid;
                                 fields=(; current=j,magnitude=current_magnitude(j)),
                                 metadata=(; direction=(0,0,1)))
-        data=read(file,String)
-        @test occursin("WholeExtent=\"0 4 0 4 0 4\"",data)
-        @test occursin("-5.0 -4.0 -3.0",data)
-        @test occursin(join(grid.r[1],' '),data)
-        @test occursin("direction = (0, 0, 1)",read(file*".txt",String))
+        @test isfile(file)
+        info = HKQM.TOML.parsefile(file*".toml")
+        @test info["shape"] == collect(size(grid))
+        @test info["vector_order"] == ["x","y","z"]
+        @test info["metadata"]["direction"] == [0,0,1]
     end
 end
 

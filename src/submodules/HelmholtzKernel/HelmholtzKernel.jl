@@ -2,6 +2,7 @@
 module HelmholtzKernel
 
 using LinearAlgebra
+import AtomsBase
 using KernelAbstractions
 using PolynomialBases
 using SpecialFunctions: erf, erfc
@@ -18,6 +19,7 @@ export apply_poisson
 export project_load!
 export apply_helmholtz!
 export apply_poisson!
+export poisson_load!, helmholtz_load!, solve_poisson, solve_helmholtz
 export apply_transformation
 export convert_variable_type
 export default_auxiliary_grid
@@ -36,6 +38,7 @@ export get_element
 export get_elementgrid
 export get_weight
 export integrate
+export generate_grid
 export laplacian
 export laplacian!
 
@@ -65,6 +68,7 @@ include("newkernels.jl")
 include("utils.jl")
 include("device.jl")
 include("geensfunctions-new.jl")
+include("automatic-grid.jl")
 
 
 end

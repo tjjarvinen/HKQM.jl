@@ -112,6 +112,7 @@ Base.size(op::XCOperator) = size(op.grid)
 Base.adjoint(op::XCOperator) = op
 
 function xc_integration_workspace(xc,states,grid,plan)
+    xc_execution_mode(xc,grid.weights)
     T = xc_orbital_type(grid,states)
     R = typeof(real(zero(T)))
     prototype = first(states).psi

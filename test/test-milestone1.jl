@@ -110,20 +110,20 @@ end
     without_zero = map(g.Ttensor) do K
         GreenKernel.KernelTensor1D(K.nodes[2:end],K.weights[2:end],K.Tmat[:,:,2:end])
     end
-    @test apply_helmholtz!(similar(f),f,g.Ttensor...,1e-10) ≈
-          apply_poisson!(similar(f),f,without_zero...) rtol=1e-14
+    @test helmholtz_load!(similar(f),f,g.Ttensor...,1e-10) ≈
+          poisson_load!(similar(f),f,without_zero...) rtol=1e-14
     @test_throws ArgumentError apply_helmholtz(g,f,-1.)
-    @test_throws ArgumentError apply_poisson!(zeros(Float32,size(g)),f,g.Ttensor...)
+    @test_throws ArgumentError poisson_load!(zeros(Float32,size(g)),f,g.Ttensor...)
     other = build_kernel_tensor_1d(leg,AuxiliaryGrid([0.,1.,3.],[0.3,1.,2.]))
-    @test_throws ArgumentError apply_poisson!(similar(f),f,g.Ttensor[1],other,g.Ttensor[3])
+    @test_throws ArgumentError poisson_load!(similar(f),f,g.Ttensor[1],other,g.Ttensor[3])
     q.nodes[2] = 2.
     @test g.Ttensor[2].nodes[2] == 1.
     mixed = ElementGridArray(leg,leg,leg;tgrid=AuxiliaryGrid(Float32,(0,1,3),3),kernel_type=Float32)
     @test eltype(first(mixed.Ttensor).Tmat) == Float32
     @test eltype(apply_poisson(mixed,ones(Float32,size(mixed)))) == Float64
-    @test_throws DimensionMismatch apply_poisson!(zeros(1,1,1),f,g.Ttensor...)
-    ref = apply_poisson!(similar(f),f,g.Ttensor...)
-    @test apply_poisson!(f,f,g.Ttensor...) == ref
+    @test_throws DimensionMismatch poisson_load!(zeros(1,1,1),f,g.Ttensor...)
+    ref = poisson_load!(similar(f),f,g.Ttensor...)
+    @test poisson_load!(f,f,g.Ttensor...) == ref
 end
 
 @testset "Promoted source and Helmholtz parameter" begin
@@ -200,7 +200,7 @@ end
     @test at_node.data.reference[4,4,4] ≈ 2/sqrt(π)
 
     for (grid,p) in ((bohr,pb),(angstrom,pa))
-        charge = ScalarOperator(grid,-p.data.source;unit=u"e_au")
+        charge = ScalarField(grid,-p.data.source;unit=u"e_au")
         res = electric_potential(charge)
         @test unit(res) == u"hartree"
         @test res.vals ≈ -pb.data.numerical

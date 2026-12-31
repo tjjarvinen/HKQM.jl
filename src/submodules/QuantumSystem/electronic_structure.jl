@@ -1,37 +1,34 @@
 
-density_operator(so::ScalarOperator) = ScalarOperator(get_elementgrid(so), so.vals)
-density_operator(qs::QuantumState) = ScalarOperator(get_elementgrid(qs), ketbra(qs, qs))
+density_operator(so::ScalarField) = ScalarField(get_elementgrid(so), so.vals)
+density_operator(qs::QuantumState) = ScalarField(get_elementgrid(qs), ketbra(qs, qs))
 
 function density_operator(qs1::QuantumState, qs2::QuantumState)
-    return ScalarOperator(get_elementgrid(qs1), ketbra(qs1, qs2))
+    return ScalarField(get_elementgrid(qs1), ketbra(qs1, qs2))
 end
-
-function charge_density(qs; charge=-1u"e_au")
-    @argcheck dimension(charge) == dimension(u"C")
-    return density_operator(qs) * charge
-end
-
 
 """
-    electric_potential(cdensity::ScalarOperator)
+    electric_potential(cdensity::ScalarField)
 
 Apply the Coulomb kernel to signed charge coefficients. Values are charge per
 native coordinate volume, with the charge unit stored on the operator.
 Dimensionless input is interpreted in elementary charges. The result expresses
 the potential energy of a positive elementary test charge in hartrees.
 """
-function electric_potential(cdensity::ScalarOperator{TA,T,3}; correction=true,
+function electric_potential(cdensity::ScalarField{TA,T,3}; correction=true,
                             tail_correction=get_elementgrid(cdensity).tail_correction) where {TA,T}
-    @argcheck dimension(cdensity) == dimension(u"C") || dimension(cdensity) == dimension(1)
+    units = unit(cdensity)
+    if dimension(cdensity) == dimension(u"C/m^3")
+        units *= unit(get_elementgrid(cdensity))^3
+    end
+    @argcheck dimension(units) == dimension(u"C") || dimension(units) == dimension(1)
     grid = get_elementgrid(cdensity)
     @argcheck dimension(grid) == dimension(u"m")
     values = apply_poisson(grid,cdensity.vals; tail_correction)
     R = typeof(real(zero(eltype(values))))
-    charge = dimension(cdensity) == dimension(u"C") ?
-             R(ustrip(u"e_au",one(R)*unit(cdensity))) : one(R)
+    charge = dimension(units) == dimension(u"C") ? R(ustrip(u"e_au",one(R)*units)) : one(R)
     length_scale = coulomb_scale(grid,R)
     values .*= charge*length_scale
-    return ScalarOperator(grid,values; unit=u"hartree")
+    return ScalarField(grid,values; unit=u"hartree")
 end
 
 
@@ -93,7 +90,7 @@ Base.getindex(sd::SlaterDeterminant, i) = sd.orbitals[i]
 function legacy_coulomb(sd::SlaterDeterminant)
     ρ = pointwise_density(sd)
     ϕ = electric_potential(ρ)
-    return ScalarOperator(ϕ; unit=u"hartree")
+    return LocalPotential(ϕ)
 end
 
 
@@ -102,7 +99,7 @@ function legacy_exchange(sd::SlaterDeterminant, i::Integer)
     ψ = sum(sd) do ϕ
         ρ = density_operator(ϕ, sd[i])
         tmp = electric_potential(ρ)
-        ScalarOperator(tmp; unit=u"hartree") * ϕ
+        LocalPotential(tmp) * ϕ
     end
     return ψ
 end

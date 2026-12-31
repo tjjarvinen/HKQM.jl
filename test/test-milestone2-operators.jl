@@ -6,7 +6,7 @@ using FastGaussQuadrature: gausslegendre
     z = ElementGridVectorLobatto(ElementGridLobatto(0.,2.,2))
     q = AuxiliaryGrid(Float64,(0,1,6),4)
     exact = ElementGridArray(x,y,z; tgrid=q,mass_matrix=:exact)
-    lumped = ElementGridArray(x,y,z; tgrid=q)
+    lumped = ElementGridArray(x,y,z; tgrid=q,mass_matrix=:lumped)
     mx = [2 1 0;1 6 2;0 2 4]/6
     my = [2 1;1 2]/2
     mz = [2 1;1 2]/3
@@ -56,15 +56,15 @@ using FastGaussQuadrature: gausslegendre
     end
     M = kron(mz,my,mx)
     V = LocalPotential(f;quadrature=4,batch_size=2)
-    U = LocalPotential((x,y,z) -> x+y;unit=NoUnits)
+    U = ScalarOperator((x,y,z) -> x+y)
     @test vec((V*v).psi) ≈ M\(B*vec(v0))
     @test braket(u,V,v) ≈ braket(V'*u,v)
     @test ((V*U)*v).psi ≈ (V*(U*v)).psi
     @test !isapprox(((V*U)*v).psi,(LocalPotential((x,y,z)->f(x,y,z)*(x+y);quadrature=4)*v).psi)
     @test (V*v).psi ≈ (LocalPotential(f;quadrature=4)*v).psi
-    field = ScalarOperator(exact,map(r -> 2+r[1]*r[3],exact);unit=u"hartree")
-    @test_throws ArgumentError adjoint(field)
-    complex_field = LocalPotential(ScalarOperator(exact,(1+im).*field.vals;unit=u"hartree"))
+    field = ScalarField(exact,map(r -> 2+r[1]*r[3],exact);unit=u"hartree")
+    @test !(field isa AbstractOperator)
+    complex_field = LocalPotential(ScalarField(exact,(1+im).*field.vals;unit=u"hartree"))
     @test braket(u,complex_field,v) ≈ braket(complex_field'*u,v)
     @test (LocalPotential(field)*v).psi ≈ (LocalPotential((x,y,z)->2+x*z)*v).psi
     @test_throws ArgumentError LocalPotentialWorkspace(LocalPotential(f;max_workspace_bytes=16),exact,v0)
@@ -96,8 +96,8 @@ end
         T = last(grid.auxiliary_bounds)
         b,b0 = similar(f),similar(f)
         for k in (0.,.6)
-            apply_helmholtz!(b,f,grid,k;tail_correction=true)
-            apply_helmholtz!(b0,f,grid,k)
+            helmholtz_load!(b,grid,f,k;tail_correction=true)
+            helmholtz_load!(b0,grid,f,k)
             @test vec(b-b0) ≈ (pi/T^2).*(M*vec(f)) rtol=2e-11
             @test project_load!(b,grid) ≈ apply_helmholtz(grid,f,k;tail_correction=true)
         end

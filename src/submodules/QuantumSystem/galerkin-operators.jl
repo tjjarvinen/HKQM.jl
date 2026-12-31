@@ -30,7 +30,7 @@ end
 """
     LocalPotential(f; unit=u"hartree", quadrature=nothing, batch_size=1,
                    max_workspace_bytes=16*1024^2)
-    LocalPotential(field::ScalarOperator; kwargs...)
+    LocalPotential(field::ScalarField; kwargs...)
 
 A local multiplication operator. The callable receives three stripped native
 coordinates and can return a number in `unit` or a Unitful value. Resolved
@@ -40,19 +40,31 @@ composes their projected actions. A numerical field is interpolated from the
 original elements. Exact projection uses per-element Gauss–Legendre quadrature
 with a configurable count per axis (integer or 3-tuple).
 """
-struct LocalPotential{F,U,Q} <: AbstractOperator{1}
+struct ScalarOperator{F,U,Q} <: AbstractOperator{1}
     potential::F
     unit::U
     quadrature::Q
     batch_size::Int
-    max_workspace_bytes::Int
+    max_workspace_bytes::Union{Nothing,Int64}
 end
 
-LocalPotential(f; unit=u"hartree", kwargs...) = local_potential(f,unit; kwargs...)
-LocalPotential(field::ScalarOperator; kwargs...) = local_potential(field,unit(field); kwargs...)
+ScalarOperator(f; unit=NoUnits, kwargs...) = local_potential(f,unit;kwargs...)
+ScalarOperator(field::ScalarField;kwargs...) = local_potential(field,unit(field);kwargs...)
+ScalarOperator(grid::ElementGridArray,values::AbstractArray;unit=NoUnits,kwargs...) =
+    ScalarOperator(ScalarField(grid,values;unit);kwargs...)
+
+function LocalPotential(f;unit=u"hartree",kwargs...)
+    dimension(unit) == dimension(u"hartree") ||
+        throw(ArgumentError("LocalPotential requires an energy unit; use ScalarOperator for other units"))
+    return local_potential(f,unit;kwargs...)
+end
+function LocalPotential(field::ScalarField;kwargs...)
+    dimension(field) == dimension(u"hartree") || throw(ArgumentError("local potential field must carry energy units"))
+    return ScalarOperator(field;kwargs...)
+end
 
 function local_potential(f, unit; quadrature=nothing, batch_size::Int=1,
-                         max_workspace_bytes::Int=16*1024^2)
+                         max_workspace_bytes=16MiB, coordinate_unit=nothing)
     if !isnothing(quadrature)
         counts = quadrature isa Integer ? (quadrature,) : quadrature
         all(q -> q isa Integer && q > 0, counts) ||
@@ -61,15 +73,15 @@ function local_potential(f, unit; quadrature=nothing, batch_size::Int=1,
             throw(ArgumentError("provide one quadrature count or three axis counts"))
     end
     batch_size > 0 || throw(ArgumentError("batch_size must be positive"))
-    max_workspace_bytes > 0 || throw(ArgumentError("max_workspace_bytes must be positive"))
-    return LocalPotential(f,unit,quadrature,batch_size,max_workspace_bytes)
+    field = isnothing(coordinate_unit) ? f : coordinate_callable(f,coordinate_unit)
+    return ScalarOperator(field,unit,quadrature,batch_size,workspace_limit(max_workspace_bytes))
 end
 
-Unitful.unit(op::LocalPotential) = op.unit
-Unitful.dimension(op::LocalPotential) = dimension(unit(op))
-get_elementgrid(op::LocalPotential) = op.potential isa ScalarOperator ?
+Unitful.unit(op::ScalarOperator) = op.unit
+Unitful.dimension(op::ScalarOperator) = dimension(unit(op))
+get_elementgrid(op::ScalarOperator) = op.potential isa ScalarField ?
     get_elementgrid(op.potential) : missing
-Base.size(op::LocalPotential) = ismissing(get_elementgrid(op)) ? missing : size(get_elementgrid(op))
+Base.size(op::ScalarOperator) = ismissing(get_elementgrid(op)) ? missing : size(get_elementgrid(op))
 
 struct ConjugatedPotential{F}
     field::F
@@ -77,10 +89,10 @@ end
 (f::ConjugatedPotential)(x,y,z) = conj(f.field(x,y,z))
 grid_potential(f::ConjugatedPotential,grid) = ConjugatedPotential(grid_potential(f.field,grid))
 
-function Base.adjoint(op::LocalPotential)
-    f = op.potential isa ScalarOperator ? map(conj,op.potential) :
+function Base.adjoint(op::ScalarOperator)
+    f = op.potential isa ScalarField ? map(conj,op.potential) :
         ConjugatedPotential(op.potential)
-    return LocalPotential(f,unit(op),op.quadrature,op.batch_size,op.max_workspace_bytes)
+    return ScalarOperator(f,unit(op),op.quadrature,op.batch_size,op.max_workspace_bytes)
 end
 
 potential_value(value, u) = value
@@ -129,12 +141,28 @@ potential_counts(op) = op.quadrature isa Integer ? ntuple(_ -> op.quadrature,3) 
     isnothing(op.quadrature) ? (nothing,nothing,nothing) : Tuple(op.quadrature)
 
 grid_potential(f,grid) = f
+
+struct CoordinateCallable{F,U}
+    f::F
+    length_unit::U
+end
+function coordinate_callable(f,u)
+    u isa Unitful.Units && dimension(u) == dimension(u"m") ||
+        throw(ArgumentError("coordinate_unit must be a length unit"))
+    f isa ScalarField && throw(ArgumentError("coordinate_unit only applies to ordinary callables"))
+    return CoordinateCallable(f,u)
+end
+function grid_potential(f::CoordinateCallable,grid)
+    unit(grid) == NoUnits && throw(ArgumentError("coordinate_unit requires a physical grid length unit"))
+    scale = ustrip(f.length_unit,one(eltype(grid.weights))*unit(grid))
+    return (x,y,z) -> f.f(x*scale,y*scale,z*scale)
+end
 static_potential(f) = false
 static_potential(f::ConjugatedPotential) = static_potential(f.field)
 
 function potential_type(op,grid)
     f = grid_potential(op.potential,grid)
-    if f isa ScalarOperator
+    if f isa ScalarField
         check_grid(grid,get_elementgrid(f))
         return eltype(f.vals)
     end
@@ -158,7 +186,7 @@ Allocate reusable storage on the source backend. `max_workspace_bytes` bounds th
 maps and lane buffers. Exact projection needs one additional full-grid buffer.
 Supply a separate compatible projection buffer to share it with another operation.
 """
-function LocalPotentialWorkspace(op::LocalPotential,grid::ElementGridArray,source;
+function LocalPotentialWorkspace(op::ScalarOperator,grid::ElementGridArray,source;
                                  projection=nothing, calculation_type=nothing)
     ndims(grid) == 3 || throw(ArgumentError("local potential application needs three axes"))
     check_backend(grid.weights,source)
@@ -167,20 +195,21 @@ function LocalPotentialWorkspace(op::LocalPotential,grid::ElementGridArray,sourc
         float(promote_type(eltype(source),eltype(grid.weights),potential_type(op,grid))) :
         calculation_type
     f = grid_potential(op.potential,grid)
-    bound = LocalPotential(f,unit(op),op.quadrature,op.batch_size,op.max_workspace_bytes)
+    bound = ScalarOperator(f,unit(op),op.quadrature,op.batch_size,op.max_workspace_bytes)
+    limit = something(op.max_workspace_bytes,typemax(Int64))
     device = !on_cpu(source)
-    sampled = static_potential(f) || (device && !(f isa ScalarOperator))
+    sampled = static_potential(f) || (device && !(f isa ScalarField))
     B = sampled ? potential_type(op,grid) : Nothing
-    f isa ScalarOperator && check_backend(source,f.vals)
+    f isa ScalarField && check_backend(source,f.vals)
     if grid.mass_matrix === :lumped
         bytes = isbitstype(B) ? length(grid)*sizeof(B) : 0
-        samples = if B !== Nothing && isbitstype(B) && bytes <= op.max_workspace_bytes
+        samples = if B !== Nothing && isbitstype(B) && bytes <= limit
             sample_grid(r -> potential_value(f(r...),unit(op)),grid)
         else
             nothing
         end
         device && sampled && isnothing(samples) &&
-            throw(ArgumentError("sampled potential exceeds max_workspace_bytes"))
+            throw(ArgumentError("sampled potential workspace requires at least $bytes bytes"))
         return LocalPotentialWorkspace(op,bound,grid,nothing,nothing,nothing,samples,
                                        isnothing(samples) ? 0 : bytes,T)
     end
@@ -196,13 +225,13 @@ function LocalPotentialWorkspace(op::LocalPotential,grid::ElementGridArray,sourc
     end
     n = map(ns -> maximum(first,ns), sizes)
     q = map(ns -> maximum(last,ns), sizes)
-    field = op.potential isa ScalarOperator ? prod(q) : 0
+    field = op.potential isa ScalarField ? prod(q) : 0
     lengths = (n[1]*n[2]*q[3], n[1]*q[2]*q[3], prod(q),
                q[1]*q[2]*n[3], q[1]*n[2]*n[3], prod(n), field)
     lanes = min(op.batch_size,prod(length, sizes))
     metadata_bytes = sum(axis -> sum(nq -> (nq[1]+2)*nq[2],axis),sizes)*sizeof(eltype(grid.weights))
     bytes = metadata_bytes + lanes*sum(lengths)*sizeof(T)
-    bytes <= op.max_workspace_bytes ||
+    bytes <= limit ||
         throw(ArgumentError("potential workspace requires $bytes bytes, exceeding max_workspace_bytes"))
     rules = map(quadrature_axis,spatial,counts)
     buffers = [PotentialLane(map(l -> similar(source,T,l),lengths)...) for _ in 1:lanes]
@@ -213,7 +242,7 @@ function LocalPotentialWorkspace(op::LocalPotential,grid::ElementGridArray,sourc
         eltype(projection) === T || throw(ArgumentError("projection scratch element type"))
     end
     sample_bytes = isbitstype(B) ? prod(axis -> sum(last,axis),sizes)*sizeof(promote_type(B,eltype(grid.weights))) : 0
-    samples = if B !== Nothing && isbitstype(B) && sample_bytes <= op.max_workspace_bytes-bytes
+    samples = if B !== Nothing && isbitstype(B) && sample_bytes <= limit-bytes
         map(CartesianIndices(map(length,rules))) do e
             x,y,z = ntuple(i -> rules[i][e[i]],3)
             on_storage(source,[potential_value(f(xᵢ,yⱼ,zₖ),unit(op))*wx*wy*wz
@@ -224,7 +253,7 @@ function LocalPotentialWorkspace(op::LocalPotential,grid::ElementGridArray,sourc
         nothing
     end
     device && sampled && isnothing(samples) &&
-        throw(ArgumentError("sampled potential exceeds max_workspace_bytes"))
+        throw(ArgumentError("sampled potential workspace requires at least $(bytes+sample_bytes) bytes"))
     device && (rules = device_rules(rules,source))
     return LocalPotentialWorkspace(op,bound,grid,rules,buffers,projection,samples,
                                    bytes+(isnothing(samples) ? 0 : sample_bytes),T)
@@ -264,7 +293,7 @@ function element_load!(lane, pot, src, rules, field_transform, samples)
     interpolate_element!(values,view(src,inds...),Q,lane)
     if !isnothing(samples)
         values .*= samples
-    elseif pot.potential isa ScalarOperator
+    elseif pot.potential isa ScalarField
         field = local_buffer(lane.field,q...)
         interpolate_element!(field,view(pot.potential.vals,inds...),Q,lane)
         x,y,z = weight_views(weights)
@@ -286,7 +315,7 @@ function element_load!(lane, pot, src, rules, field_transform, samples)
 end
 
 function lumped_potential!(out,op,grid,src)
-    if op.potential isa ScalarOperator
+    if op.potential isa ScalarField
         out .= op.potential.vals .* src
     else
         x,y,z = grid.r
@@ -305,7 +334,7 @@ Apply the projected operator to numerical coefficients. Source, destination
 and projection scratch must not alias. A workspace belongs to one operator
 and grid, and can be reused for sequential applications.
 """
-function apply_potential!(out,op::LocalPotential,grid,src,ws::LocalPotentialWorkspace)
+function apply_potential!(out,op::ScalarOperator,grid,src,ws::LocalPotentialWorkspace)
     ws.operator === op && ws.grid === grid ||
         throw(ArgumentError("workspace belongs to a different potential or grid"))
     size(out) == size(grid) == size(src) || throw(DimensionMismatch("potential field shape"))
@@ -345,7 +374,7 @@ function exact_potential!(out,op,grid,src,ws,field_transform=identity)
     return project_load!(out,grid; scratch=ws.projection)
 end
 
-function (op::LocalPotential)(qs::QuantumState)
+function (op::ScalarOperator)(qs::QuantumState)
     grid = get_elementgrid(qs)
     T = float(promote_type(eltype(qs.psi),eltype(grid.weights),potential_type(op,grid)))
     ws = LocalPotentialWorkspace(op,grid,qs.psi; calculation_type=T)
@@ -400,3 +429,5 @@ function kinetic_expectation(qs::QuantumState, H::HamiltonOperatorFreeParticle=H
     end
     return value*kinetic_scale(H,grid,unit(H),T)*unit(qs)^2*unit(H)
 end
+
+momentum_operator(op::ScalarOperator) = momentum_operator(get_elementgrid(op))

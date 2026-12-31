@@ -85,4 +85,13 @@ device_blas(out, source, matrix) =
     !(out isa SubArray || source isa SubArray)
 
 # Device dot products also accept element types unsupported by vendor BLAS.
-coefficient_dot(left,right) = on_cpu(left) ? dot(left,right) : sum(conj.(left) .* right)
+function coefficient_dot(left,right)
+    on_cpu(left) || return sum(conj.(left) .* right)
+    T = promote_type(eltype(left),eltype(right))
+    if T <: Union{Float32,ComplexF32}
+        A = T === Float32 ? Float64 : ComplexF64
+        value = sum(i -> @inbounds(conj(A(left[i]))*A(right[i])),eachindex(left,right))
+        return T(value)
+    end
+    return dot(left,right)
+end

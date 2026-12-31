@@ -74,7 +74,7 @@ function component_times(label,grid,V,state)
     for (name,f) in (
             ("potential",()->apply_potential!(target,V,grid,field,ws)),
             ("kinetic",()->H*state),
-            ("green_raw",()->apply_helmholtz!(target,field,grid,1.0;tail_correction=true)),
+            ("green_raw",()->helmholtz_load!(target,grid,field,1.0;tail_correction=true)),
             ("projection",()->project_load!(target,grid)),
             ("orthogonalize",()->orthonormalize!([normalize(state)])))
         f()

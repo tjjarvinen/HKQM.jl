@@ -56,9 +56,9 @@ function study_case!(rows, label; N=16, T=Float64, kernel_type=T, bits=256, task
         runs = [@timed timed_apply() for _ in 1:APPLICATION_SAMPLES]
         load = similar(source)
         if isnothing(k)
-            apply_poisson!(load,source,grid.Ttensor...)
+            poisson_load!(load,grid,source)
         else
-            apply_helmholtz!(load,source,grid.Ttensor...,T(k))
+            helmholtz_load!(load,grid,source,T(k))
         end
         dest = copy(load)
         project_load!(dest,grid;mass_matrix=mass)

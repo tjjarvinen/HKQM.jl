@@ -31,6 +31,7 @@ struct XCFunctional{F,L}
         library isa Union{Nothing,LibxcLibrary} || throw(ArgumentError("invalid Libxc library"))
         mode in (:auto,:cpu,:staged,:native) || throw(ArgumentError("unknown XC mode $mode"))
         native_library = !isnothing(library) && !isnothing(library.prototype)
+        native_library && mode === :auto && (mode = :native)
         native_library == (mode === :native) ||
             throw(ArgumentError("native XC requires an explicitly selected device Libxc library and mode=:native"))
         id = Symbol(lowercase(string(identifier)))
@@ -130,12 +131,7 @@ end
 component_evaluate(f::ExternalXCComponent,r,s,orders) = external_evaluate(f,r,s,orders)
 
 function xc_backend(xc,rho::AbstractVector{R},sigma::AbstractVector{R},orders) where {R<:Real}
-    host = on_cpu(rho)
-    if host
-        xc.mode === :native && throw(ArgumentError("native Libxc requires a device density"))
-    elseif !(xc.mode in (:native,:staged))
-        throw(ArgumentError("device XC requires mode=:native with a device library or explicit mode=:staged"))
-    end
+    mode = xc_execution_mode(xc,rho)
     info = map(component_metadata,xc._components)
     foreach(f -> check_xc_orders(f,orders),info)
     r = R === Float64 && rho isa DenseArray ? rho : Float64.(rho)
@@ -144,7 +140,7 @@ function xc_backend(xc,rho::AbstractVector{R},sigma::AbstractVector{R},orders) w
         all(x -> isfinite(x) && x >= 0,values) ||
             throw(DomainError(name,"XC inputs must be finite and nonnegative at the FP64 boundary"))
     end
-    staged = !host && xc.mode === :staged
+    staged = mode === :staged
     inputs = staged ? (Array(r),Array(s)) : (r,s)
     results = if isempty(r)
         nothing
@@ -236,3 +232,40 @@ end
 function evaluate_xc(xc::XCFunctional,rho::Number; sigma=nothing,kwargs...)
     return map(only,evaluate_xc(xc,[rho];sigma=isnothing(sigma) ? nothing : [sigma],kwargs...))
 end
+
+required_functional(::Nothing) = throw(ArgumentError("select an XC functional explicitly, for example functional=:pbe"))
+required_functional(f) = f
+
+function xc_execution_mode(xc,prototype)
+    if on_cpu(prototype)
+        xc.mode === :native && throw(ArgumentError("native device Libxc requires a device density"))
+        return :cpu
+    end
+    xc.mode === :staged && return :staged
+    xc.mode === :native || throw(ArgumentError(
+        "$(storage_type(prototype)) uses native device Libxc by default. Configure a compatible " *
+        "LibxcLibrary with a device prototype and interop callback using xc_library, or explicitly " *
+        "select XCFunctional(identifier; mode=:staged)."))
+    check_backend(xc.library.prototype,prototype)
+    return :native
+end
+
+function functional_config(xc)
+    ids = map(f -> component_metadata(f).identifier,xc._components)
+    return (; ids,library=xc.library,mode=xc.mode)
+end
+
+function resolve_xc(functional,grid;xc_library=nothing)
+    required_functional(functional)
+    xc = if functional isa XCFunctional
+        isnothing(xc_library) || throw(ArgumentError("configure the library on the XCFunctional or use xc_library with an identifier"))
+        functional
+    else
+        mode = isnothing(xc_library) || isnothing(xc_library.prototype) ? :auto : :native
+        XCFunctional(functional;library=xc_library,mode)
+    end
+    xc_execution_mode(xc,grid.weights)
+    return xc
+end
+
+restore_functional(config) = XCFunctional(config.ids...;config.library,config.mode)

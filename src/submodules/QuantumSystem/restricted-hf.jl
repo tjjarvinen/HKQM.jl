@@ -17,7 +17,7 @@ end
 const HARTREE = u"hartree"
 
 function product_workspace(grid,field,::Type{T},projection; kwargs...) where T
-    op = LocalPotential(ScalarOperator(grid,field); kwargs...)
+    op = ScalarOperator(ScalarField(grid,field); kwargs...)
     return LocalPotentialWorkspace(op,grid,field; calculation_type=T,projection)
 end
 
@@ -27,7 +27,7 @@ function represented_product!(out,grid,left,right,ws,transform=identity)
     if isnothing(ws.lanes)
         out .= transform.(left) .* right
     else
-        op = LocalPotential(ScalarOperator(grid,left))
+        op = ScalarOperator(ScalarField(grid,left))
         exact_potential!(out,op,grid,right,ws,transform)
     end
     return out
@@ -65,8 +65,7 @@ end
     density_operator(occupied::SlaterDeterminant; quadrature=nothing, ...)
 
 Return the projected spatial-orbital density on a Lobatto grid. The electron
-number density is twice this field. `charge_density(occupied)` retains its
-signed charge-per-occupied-orbital convention.
+number density is twice this field.
 """
 function density_operator(sd::SlaterDeterminant; kwargs...)
     grid = get_elementgrid(sd)
@@ -75,7 +74,7 @@ function density_operator(sd::SlaterDeterminant; kwargs...)
     T = eltype(field)
     density = similar(field,typeof(real(zero(T))))
     ws = product_workspace(grid,field,T,nothing;kwargs...)
-    return ScalarOperator(grid,orbital_density!(density,similar(field),grid,sd,ws))
+    return ScalarField(grid,orbital_density!(density,similar(field),grid,sd,ws))
 end
 
 function coulomb_scale(grid,::Type{R}) where R
@@ -96,7 +95,7 @@ function coulomb_operator(sd::SlaterDeterminant; tail_correction=get_elementgrid
     d = density_operator(sd;kwargs...)
     values = apply_poisson(grid,d.vals;tail_correction)
     values .*= coulomb_scale(grid,eltype(values))
-    return LocalPotential(ScalarOperator(grid,values;unit=HARTREE);kwargs...)
+    return LocalPotential(ScalarField(grid,values;unit=HARTREE);kwargs...)
 end
 
 mutable struct RHFApplications
@@ -180,16 +179,16 @@ static_potential(f::RealLocalPotential) = static_potential(f.field)
 
 function rhf_external(H)
     V = potential_operator(H.V)
-    V isa LocalPotential || throw(ArgumentError("RHF requires a local external potential"))
-    if V.potential isa ScalarOperator
+    V isa ScalarOperator || throw(ArgumentError("RHF requires a local external potential"))
+    if V.potential isa ScalarField
         all(isreal,V.potential.vals) || throw(ArgumentError("RHF external potential must be real"))
         # Copy numerical fields so the fixed Fock operator owns its potential.
         field = V.potential
-        f = ScalarOperator(get_elementgrid(field),real.(field.vals);unit=unit(field))
+        f = ScalarField(get_elementgrid(field),real.(field.vals);unit=unit(field))
     else
         f = RealLocalPotential(V.potential)
     end
-    return LocalPotential(f,unit(V),V.quadrature,V.batch_size,V.max_workspace_bytes)
+    return ScalarOperator(f,unit(V),V.quadrature,V.batch_size,V.max_workspace_bytes)
 end
 
 function checked_exchange(sd,V,h=nothing; interaction_scale=1, tail_correction=get_elementgrid(sd).tail_correction,
@@ -457,8 +456,8 @@ orthonormal `SlaterDeterminant`. Hartree and exchange use the existing product
 quadrature; `xc_quadrature` controls the semilocal weak operator.
 """
 function kohn_sham_operator(h::LocalHamiltonian,sd::SlaterDeterminant;
-                            functional,xc_quadrature=nothing,xc_batch_size=1,kwargs...)
-    xc = resolve_xc(functional)
+                            functional,xc_quadrature=nothing,xc_batch_size=1,xc_library=nothing,kwargs...)
+    xc = resolve_xc(functional,get_elementgrid(sd);xc_library)
     check_dft_interaction(kwargs)
     V = rhf_external(h)
     K = checked_exchange(sd,V,h;kwargs...)

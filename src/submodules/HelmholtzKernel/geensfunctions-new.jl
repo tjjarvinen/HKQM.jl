@@ -64,6 +64,18 @@ function default_auxiliary_grid(::Type{T}, length_unit=NoUnits; rule=:segmented)
     return AuxiliaryGrid(T, T.(bounds) .* u, counts)
 end
 
+auxiliary_rule(q::AuxiliaryGrid) =
+    AuxiliaryGrid(q.nodes,q.weights;bounds=q.bounds,counts=q.counts)
+auxiliary_rule(q) = AuxiliaryGrid(collect(q) .* unit(q),get_weight(q) .* unit(q))
+
+function convert_auxiliary(T,q::AuxiliaryGrid)
+    !isnothing(q.counts) && !isnothing(q.bounds) &&
+        return AuxiliaryGrid(T,q.bounds,q.counts)
+    convert_values(v) = map(x -> T(ustrip(x))*unit(x),v)
+    bounds = isnothing(q.bounds) ? nothing : convert_values(q.bounds)
+    return AuxiliaryGrid(convert_values(q.nodes),convert_values(q.weights);bounds)
+end
+
 native_auxiliary(q, u) =
     native_auxiliary(AuxiliaryGrid(collect(q) .* unit(q), get_weight(q) .* unit(q)), u)
 
@@ -200,8 +212,8 @@ function contract_add!(out, src, matrices, scratch, alpha, beta)
     return contract_x!(out, tmp_y, matrices[1], alpha, beta)
 end
 
-tensor_scratch(src, T) =
-    ntuple(_ -> similar(src,T), !on_cpu(src) && T <: LinearAlgebra.BlasFloat ? 4 : 2)
+tensor_scratch_count(src,T) = !on_cpu(src) && T <: LinearAlgebra.BlasFloat ? 4 : 2
+tensor_scratch(src,T) = ntuple(_ -> similar(src,T),tensor_scratch_count(src,T))
 
 function packed_y!(out,src,matrix,input_buffer,output_buffer)
     nx,ny,nz = size(src)
@@ -294,19 +306,24 @@ function apply_kernel!(out::AbstractArray{<:Number,3}, src::AbstractArray{<:Numb
 end
 
 """
-    apply_poisson!(out, source, Tx, Ty, Tz)
+    poisson_load!(out, source, Tx, Ty, Tz)
 
-Write the positive Coulomb Galerkin load in native coordinates.
+Write the positive Coulomb Galerkin load directly from three axis tensors.
+This low-level method permits aliasing by copying the source when needed.
 """
-apply_poisson!(out,src,Tx,Ty,Tz) = apply_kernel!(out,src,(Tx,Ty,Tz),nothing)
+poisson_load!(out,src,Tx,Ty,Tz) = apply_kernel!(out,src,(Tx,Ty,Tz),nothing)
 
 """
-    apply_helmholtz!(out, source, Tx, Ty, Tz, k)
+    helmholtz_load!(out, source, Tx, Ty, Tz, k)
 
-Write the positive Yukawa Galerkin load. Use stripped inverse-length `k ≥ 0`.
-An explicit zero auxiliary node has weight multiplier one at k=0 and zero at k>0.
+Write the positive Yukawa Galerkin load directly from three axis tensors.
+Use stripped inverse-length `k ≥ 0`. An explicit zero auxiliary node has
+weight multiplier one at k=0 and zero at k>0.
 """
-apply_helmholtz!(out,src,Tx,Ty,Tz,k) = apply_kernel!(out,src,(Tx,Ty,Tz),k)
+helmholtz_load!(out,src,Tx,Ty,Tz,k) = apply_kernel!(out,src,(Tx,Ty,Tz),k)
+
+Base.@deprecate apply_poisson!(out,src,Tx,Ty,Tz) poisson_load!(out,src,Tx,Ty,Tz)
+Base.@deprecate apply_helmholtz!(out,src,Tx,Ty,Tz,k) helmholtz_load!(out,src,Tx,Ty,Tz,k)
 
 function solve_mass_axis!(load, axis, weights::AbstractVector, scratch=nothing)
     shape = ntuple(i -> i == axis ? length(weights) : 1, ndims(load))
@@ -315,7 +332,7 @@ function solve_mass_axis!(load, axis, weights::AbstractVector, scratch=nothing)
 end
 
 function solve_mass_axis!(load, axis, factor, scratch=nothing)
-    order = (axis, filter(!=(axis), (1,2,3))...)
+    order = (axis, filter(!=(axis), ntuple(identity,ndims(load)))...)
     permuted = if axis == 1
         load
     elseif isnothing(scratch)
@@ -362,7 +379,7 @@ function project_load!(load,grid::ElementGridArray; mass_matrix=grid.mass_matrix
                 throw(ArgumentError("mass projection requires separate scratch"))
             check_backend(load,scratch)
         end
-        for axis in 1:3
+        for axis in 1:ndims(grid)
             solve_mass_axis!(load,axis,grid.mass_factors[axis],scratch)
         end
     else
@@ -381,6 +398,8 @@ end
 function green_load!(out, grid, src, k, scratch, tail; kernels=grid.Ttensor)
     Base.mightalias(out,src) &&
         throw(ArgumentError("grid Green application requires distinct source and destination"))
+    any(a -> Base.mightalias(a,out),scratch) &&
+        throw(ArgumentError("Green scratch must not alias the destination"))
     apply_kernel!(out,src,kernels,k; scratch)
     if !iszero(tail)
         contract_add!(out,src,grid.exact_mass,scratch,tail,true)
@@ -432,10 +451,19 @@ function green_scratch(grid,src,T,workspace)
     isnothing(workspace) && return tensor_scratch(src,T)
     workspace.grid === grid && eltype(first(workspace.scratch)) === T ||
         throw(ArgumentError("Green workspace must match the grid and promoted coefficient type $T"))
+    any(a -> Base.mightalias(a,src),workspace.scratch) &&
+        throw(ArgumentError("Green workspace must not alias the source"))
     return workspace.scratch
 end
 
+function check_green_shape(out,grid,src)
+    ndims(grid) == 3 || throw(ArgumentError("Green convolution requires a three-dimensional grid"))
+    size(out) == size(grid) == size(src) ||
+        throw(DimensionMismatch("source and destination must match the grid shape"))
+end
+
 function grid_green_load!(out, grid, src, k, tail_correction, workspace)
+    check_green_shape(out,grid,src)
     T = promote_type(kernel_calculation_type(src,grid.Ttensor,k), eltype(grid.weights))
     check_destination(out,T)
     check_backend(grid.weights,out,src)
@@ -446,50 +474,86 @@ function grid_green_load!(out, grid, src, k, tail_correction, workspace)
 end
 
 """
-    apply_poisson!(out, source, grid; tail_correction=grid.tail_correction)
-    apply_helmholtz!(out, source, grid, k; tail_correction=grid.tail_correction)
+    poisson_load!(out, grid, source; workspace, tail_correction)
+    helmholtz_load!(out, grid, source, k; workspace, tail_correction)
 
-Write a raw Galerkin load, optionally including the leading large-t correction
-using the exact mass. Source and destination must be distinct.
+Assemble the weak Galerkin load for the positive Coulomb or Yukawa kernel.
+Source and destination must be distinct. Use `project_load!` to recover nodal
+coefficients. The leading large-t correction uses the exact mass matrix.
 """
-apply_poisson!(out,src,grid::ElementGridArray; tail_correction=grid.tail_correction, workspace=nothing) =
+poisson_load!(out,grid::ElementGridArray,src;tail_correction=grid.tail_correction,workspace=nothing) =
     grid_green_load!(out,grid,src,nothing,tail_correction,workspace)
 
-apply_helmholtz!(out,src,grid::ElementGridArray,k; tail_correction=grid.tail_correction, workspace=nothing) =
+helmholtz_load!(out,grid::ElementGridArray,src,k;tail_correction=grid.tail_correction,workspace=nothing) =
     grid_green_load!(out,grid,src,native_wavenumber(grid,k),tail_correction,workspace)
 
-function apply_nodal(grid::ElementGridArray{T,<:Any,<:Any,3},src,k,mass_matrix,
-                     tail_correction,workspace) where T
-    R = promote_type(T,kernel_calculation_type(src,grid.Ttensor,k))
-    out = similar(src,R,size(grid))
+function apply_nodal!(out,grid,src,k,mass_matrix,tail_correction,workspace)
+    check_green_shape(out,grid,src)
+    R = promote_type(eltype(grid.weights),kernel_calculation_type(src,grid.Ttensor,k))
+    check_destination(out,R)
+    check_backend(grid.weights,out,src)
     scratch = green_scratch(grid,src,R,workspace)
     tail = tail_factor(grid,tail_correction,typeof(real(zero(R))))
     # In the exact metric the projected leading term is diagonal.
     diagonal_tail = mass_matrix === :exact || all(g -> g isa ElementGridVectorLegendre,grid.elements)
     kernels = isnothing(workspace) ? grid.Ttensor : workspace.kernels
     green_load!(out,grid,src,k,scratch,diagonal_tail ? zero(tail) : tail;kernels)
-    project_load!(out,grid; mass_matrix, scratch=first(scratch))
+    project_load!(out,grid;mass_matrix,scratch=eltype(out) === R ? first(scratch) : similar(out))
     if diagonal_tail && !iszero(tail)
         out .+= tail .* src
     end
     return out
 end
 
-"""
-    apply_poisson(grid, source; mass_matrix=grid.mass_matrix, tail_correction=grid.tail_correction)
+function apply_nodal(grid,src,k,mass_matrix,tail_correction,workspace)
+    R = promote_type(eltype(grid.weights),kernel_calculation_type(src,grid.Ttensor,k))
+    return apply_nodal!(similar(src,R,size(grid)),grid,src,k,mass_matrix,tail_correction,workspace)
+end
 
-Apply the positive Coulomb kernel and return nodal values. Output units are
+"""
+    apply_poisson(grid, source; mass_matrix=grid.mass_matrix, tail_correction, workspace)
+    apply_poisson!(out, grid, source; kwargs...)
+
+Apply the positive free-space Coulomb kernel to a source on the grid, solving
+`−Δu = 4π f`. Both forms return projected nodal coefficients. Output units are
 source units times the square of the native length unit.
 """
 apply_poisson(grid,src; mass_matrix=grid.mass_matrix, tail_correction=grid.tail_correction, workspace=nothing) =
     apply_nodal(grid,src,nothing,mass_matrix,tail_correction,workspace)
 
-"""
-    apply_helmholtz(grid, source, k; mass_matrix=grid.mass_matrix, tail_correction=grid.tail_correction)
+apply_poisson!(out,grid::ElementGridArray,src;
+               mass_matrix=grid.mass_matrix,tail_correction=grid.tail_correction,workspace=nothing) =
+    apply_nodal!(out,grid,src,nothing,mass_matrix,tail_correction,workspace)
 
-Apply the positive Yukawa kernel and return nodal values. Supply `k` in native
-inverse length, or as a Unitful inverse length.
 """
-function apply_helmholtz(grid,src,k; mass_matrix=grid.mass_matrix, tail_correction=grid.tail_correction, workspace=nothing)
-    return apply_nodal(grid,src,native_wavenumber(grid,k),mass_matrix,tail_correction,workspace)
+    apply_helmholtz(grid, source, k; mass_matrix=grid.mass_matrix, tail_correction, workspace)
+    apply_helmholtz!(out, grid, source, k; kwargs...)
+
+Apply the positive free-space Yukawa kernel, solving `(−Δ + k²)u = 4π f`.
+Both forms return projected nodal coefficients. Supply `k` in native inverse
+length, or as a Unitful inverse length.
+"""
+apply_helmholtz(grid,src,k; mass_matrix=grid.mass_matrix, tail_correction=grid.tail_correction, workspace=nothing) =
+    apply_nodal(grid,src,native_wavenumber(grid,k),mass_matrix,tail_correction,workspace)
+
+apply_helmholtz!(out,grid::ElementGridArray,src,k;
+                  mass_matrix=grid.mass_matrix,tail_correction=grid.tail_correction,workspace=nothing) =
+    apply_nodal!(out,grid,src,native_wavenumber(grid,k),mass_matrix,tail_correction,workspace)
+
+kernel_normalization(::Type{T}) where T = inv(4 * typeof(real(zero(T)))(pi))
+
+function solve_poisson(grid,src;kwargs...)
+    out = apply_poisson(grid,src;kwargs...)
+    return out .*= kernel_normalization(eltype(out))
+end
+
+function solve_helmholtz(grid,src,k;kwargs...)
+    out = apply_helmholtz(grid,src,k;kwargs...)
+    return out .*= kernel_normalization(eltype(out))
+end
+
+function Base.show(io::IO,workspace::GreenWorkspace)
+    a = first(workspace.scratch)
+    print(io,"GreenWorkspace(",join(size(workspace.grid)," × "),"; ",eltype(a),", ",
+          storage_type(a),", ",length(workspace.scratch)," scratch arrays)")
 end

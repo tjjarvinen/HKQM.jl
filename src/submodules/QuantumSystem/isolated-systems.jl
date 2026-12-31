@@ -148,7 +148,13 @@ struct IsolatedResult{S,C,P,E,N,T}
     total_energy::T
 end
 
+function require_nuclear_potential(potential)
+    isnothing(potential) && throw(ArgumentError("choose a nuclear model with nuclear_potential, for example Gygi(a=2.0)"))
+    return potential
+end
+
 function isolated_inputs(system,grid,potential,charge,electron_count)
+    require_nuclear_potential(potential)
     v = potential isa NuclearModel ? NuclearPotential(system,potential) : potential
     v isa NuclearPotential || throw(ArgumentError("supply a nuclear model or resolved NuclearPotential"))
     if potential isa NuclearPotential
@@ -174,11 +180,12 @@ initial one-electron solve. `initial_orbitals` overrides the Gaussian block.
 the selected solver. Static `sources` and `extra_potential` enter only the
 electron Hamiltonian.
 """
-function electronic_structure(system::AbstractSystem;grid,nuclear_potential,charge=nothing,
-                              electron_count=nothing,functional=nothing,kwargs...)
+function electronic_structure(system::AbstractSystem;grid=nothing,nuclear_potential=nothing,charge=nothing,
+                              electron_count=nothing,functional=nothing,grid_options=(;),kwargs...)
+    require_nuclear_potential(nuclear_potential)
+    grid = isolated_grid(system,grid,grid_options)
     v,configuration = isolated_inputs(system,grid,nuclear_potential,charge,electron_count)
-    xc = isnothing(functional) ? nothing : resolve_xc(functional)
-    return solve_isolated(v,configuration,grid;functional=xc,kwargs...)
+    return solve_isolated(v,configuration,grid;functional,kwargs...)
 end
 
 """
@@ -186,7 +193,10 @@ end
 
 Closed-shell entry point for the same isolated input as `electronic_structure`.
 """
-function rhf(system::AbstractSystem;grid,nuclear_potential,charge=nothing,electron_count=nothing,kwargs...)
+function rhf(system::AbstractSystem;grid=nothing,nuclear_potential=nothing,charge=nothing,
+             electron_count=nothing,grid_options=(;),kwargs...)
+    require_nuclear_potential(nuclear_potential)
+    grid = isolated_grid(system,grid,grid_options)
     v,configuration = isolated_inputs(system,grid,nuclear_potential,charge,electron_count)
     configuration.occupation == 2 ||
         throw(ArgumentError("RHF requires a positive even electron count; use electronic_structure for one electron"))
@@ -200,42 +210,47 @@ Solve a positive even electron count on an explicit Lobatto grid. Accepts the
 isolated geometry, nuclear model, initial orbitals and external-field controls
 of `electronic_structure`. The total includes point nuclear repulsion.
 """
-function dft(system::AbstractSystem;grid,nuclear_potential,functional,charge=nothing,
-             electron_count=nothing,kwargs...)
+function dft(system::AbstractSystem;grid=nothing,nuclear_potential=nothing,functional,charge=nothing,
+             electron_count=nothing,grid_options=(;),kwargs...)
+    require_nuclear_potential(nuclear_potential)
+    required_functional(functional)
+    grid = isolated_grid(system,grid,grid_options)
     v,configuration = isolated_inputs(system,grid,nuclear_potential,charge,electron_count)
     configuration.occupation == 2 ||
         throw(ArgumentError("restricted DFT requires a positive even electron count"))
-    return solve_isolated(v,configuration,grid;functional=resolve_xc(functional),kwargs...)
+    return solve_isolated(v,configuration,grid;functional,kwargs...)
 end
 
-function solve_isolated(v,configuration,grid;initial_orbitals=nothing,initial=:gaussian,
+function isolated_grid(system,grid,options)
+    isnothing(grid) && return generate_grid(system;options...)
+    isempty(options) || throw(ArgumentError("grid_options apply only when generating a grid"))
+    return grid
+end
+
+function solve_isolated(v,configuration,grid;initial_orbitals=nothing,initial_states=nothing,
+                        initialization=nothing,initial=nothing,
                         extra_potential=nothing,sources=(),local_options=(;),
                         initialization_options=(;),functional=nothing,kwargs...)
     n = configuration.occupied_count
     one_electron = configuration.occupation == 1
     one_electron && !isnothing(functional) &&
         throw(ArgumentError("restricted DFT requires a positive even electron count"))
-    initial in (:gaussian,:noninteracting) && !(one_electron && initial === :noninteracting) ||
+    preparation = initialization_method(initialization,initial,:direct)
+    !(one_electron && preparation === :noninteracting) ||
         throw(ArgumentError("noninteracting initialization requires a closed shell"))
     all(s -> s isa GaussianSource,sources) || throw(ArgumentError("sources must be GaussianSource values"))
     fields = isnothing(extra_potential) ? (v,sources...) : (v,sources...,extra_potential)
     V = LocalPotential(local_fields(fields...);local_options...)
     H = HamiltonOperator(V)
-    seeds = if isnothing(initial_orbitals)
-        gaussian_orbitals(grid,atomic_seed_terms(v.nuclei,n,eltype(grid.weights)))
-    elseif initial_orbitals isa QuantumState
-        (initial_orbitals,)
-    else
-        collect(initial_orbitals)
-    end
+    input = selected_seeds(initial_states,initial_orbitals)
+    seeds = isnothing(input) ? gaussian_orbitals(grid,atomic_seed_terms(v.nuclei,n,eltype(grid.weights))) :
+            state_block(input)
     length(seeds) == n || throw(ArgumentError("provide $n occupied trial orbitals"))
     check_grid(grid,check_initial_states(seeds))
     solver = if one_electron
         eigensolve(H,seeds;kwargs...)
-    elseif initial === :noninteracting
-        initialized_scf(H,configuration.electron_count,functional;grid,seeds,initial,initialization_options,kwargs...)
     else
-        restricted_scf(H,seeds,nothing,functional;kwargs...)
+        scf_with_states(H,seeds,functional;initialization=preparation,initialization_options,kwargs...)
     end
     if solver isa DFTResult
         energy = solver.energy

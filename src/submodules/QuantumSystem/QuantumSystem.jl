@@ -24,6 +24,8 @@ module QuantumSystem
     import Libxc
     import ForwardDiff
     using ..HelmholtzKernel
+    using ..HelmholtzKernel: storage_type, tensor_scratch_count
+    using ..HKQM: MiB, workspace_limit
 
     export AbstractOperator
 
@@ -35,7 +37,7 @@ module QuantumSystem
     export MagneticResponse, magnetic_response, uniform_magnetic_response, cartesian_magnetic_response
     export current_response, magnetizability, response_states, response_energy
     export CurrentField, current_density, combine_currents, current_magnitude, current_divergence
-    export current_continuity, orbital_magnetic_moment, azimuthal_current, current_flux
+    export current_continuity, orbital_magnetic_moment, azimuthal_current, split_circulation, current_flux
     export HamiltonOperatorMagneticField
     export LaplaceOperator
     export LocalPotential, LocalPotentialWorkspace, apply_potential!, kinetic_expectation
@@ -46,7 +48,10 @@ module QuantumSystem
     export RHFResult, rhf, rhf_accuracy
     export EigensolveResult, eigensolve, orthonormalize!
     export QuantumState
-    export ScalarOperator
+    export ScalarField, ScalarOperator, VectorField, get_values, get_elementgrid
+    export PoissonOperator, HelmholtzOperator, gradient, divergence, curl
+    export get_states, orbital_energies, electronic_energy, total_energy, isconverged, solver_result
+    export expectation, electron_density, estimate_memory, estimate_execution_bytes
     export SlaterDeterminant
     export VectorOperator
     
@@ -64,7 +69,7 @@ module QuantumSystem
     export hf_energy
     export ketbra
     export momentum_operator
-    export Harrison, Gygi, GaussianNucleus, NuclearPotential, GaussianSource
+    export NuclearModel, resolve_radial, radial_energy, Harrison, Gygi, GaussianNucleus, NuclearPotential, GaussianSource
     export gaussian_charge_density, gygi_orbital, local_fields
     export nuclear_repulsion, electronic_configuration, electronic_structure, IsolatedResult
     export CartesianGaussian, gaussian_orbitals
@@ -78,6 +83,7 @@ module QuantumSystem
     include("quantum_states.jl")
     include("operators.jl")
     include("galerkin-operators.jl")
+    include("fields.jl")
     include("utils.jl")
     include("electronic_structure.jl")
     include("xc-library.jl")
@@ -88,9 +94,10 @@ module QuantumSystem
     include("restricted-hf.jl")
     include("rhf-solver.jl")
     include("current-fields.jl")
-    include("magnetic-response.jl")
     include("test-accuracy.jl")
     include("nuclear-fields.jl")
     include("isolated-systems.jl")
+    include("results.jl")
+    include("magnetic-response.jl")
     include("memory-estimate.jl")
 end

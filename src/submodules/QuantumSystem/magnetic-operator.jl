@@ -42,7 +42,7 @@ The field is frozen at construction. Exact mass uses local Gauss–Legendre
 quadrature and lumped mass uses the element Lobatto nodes. Both assemble the
 symmetric weak form for p−qA.
 """
-struct MagneticHamiltonian{K,V,G,P,C,Q,R} <: AbstractHamiltonOperator
+struct MagneticHamiltonian{K,V,G,P,C,Q,R,M} <: AbstractHamiltonOperator
     T::K
     V::V
     grid::G
@@ -50,12 +50,13 @@ struct MagneticHamiltonian{K,V,G,P,C,Q,R} <: AbstractHamiltonOperator
     cells::C
     charge::Q
     coefficient_type::Type{R}
+    metadata::M
 end
 
 Unitful.unit(h::MagneticHamiltonian) = unit(h.T)
 get_elementgrid(h::MagneticHamiltonian) = h.grid
 Base.adjoint(h::MagneticHamiltonian) =
-    MagneticHamiltonian(h.T,adjoint(potential_operator(h.V)),h.grid,h.plan,h.cells,h.charge,h.coefficient_type)
+    MagneticHamiltonian(h.T,adjoint(potential_operator(h.V)),h.grid,h.plan,h.cells,h.charge,h.coefficient_type,h.metadata)
 
 const LocalHamiltonian = Union{HamiltonOperator,MagneticHamiltonian}
 
@@ -74,9 +75,10 @@ function magnetic_rules(grid,quadrature)
 end
 
 function magnetic_samples(A,grid,plan)
-    if A isa Tuple && length(A) == 3 && all(v -> v isa Union{AbstractArray,ScalarOperator},A)
+    A isa VectorField && (A = A.components)
+    if A isa Tuple && length(A) == 3 && all(v -> v isa Union{AbstractArray,ScalarField},A)
         fields = map(A) do component
-            if component isa ScalarOperator
+            if component isa ScalarField
                 check_grid(grid,get_elementgrid(component))
                 v = component.vals
                 factor = unit(component) == NoUnits ? 1 :
@@ -117,7 +119,13 @@ function magnetic_samples(A,grid,plan)
     end
 end
 
-function MagneticHamiltonian(h::HamiltonOperator,grid,A;charge=-1u"e_au",quadrature=nothing)
+function MagneticHamiltonian(h::HamiltonOperator,grid;magnetic_field,origin=(0,0,0),kwargs...)
+    B = magnetic_vector(magnetic_field,ATOMIC_MAGNETIC_FIELD)
+    o = magnetic_vector(origin,1u"bohr")
+    return MagneticHamiltonian(h,grid,uniform_vector_potential(B;origin=o);metadata=(;B,origin=o),kwargs...)
+end
+
+function MagneticHamiltonian(h::HamiltonOperator,grid,A;charge=-1u"e_au",quadrature=nothing,metadata=(;))
     require_lobatto(grid)
     R = eltype(grid.weights)
     q = R(magnetic_atomic(charge,1u"e_au"))
@@ -136,7 +144,7 @@ function MagneticHamiltonian(h::HamiltonOperator,grid,A;charge=-1u"e_au",quadrat
     end
     coefficient_type = mapreduce(c -> promote_type(map(eltype,c.linear)...,
                                                    eltype(c.quadratic)),promote_type,cells)
-    return MagneticHamiltonian(h.T,h.V,grid,plan,cells,q,coefficient_type)
+    return MagneticHamiltonian(h.T,h.V,grid,plan,cells,q,coefficient_type,merge(metadata,(;quadrature)))
 end
 
 magnetic_type(h) = Bool

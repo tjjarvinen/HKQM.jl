@@ -17,6 +17,7 @@ Interpolations = "a98d9a8b-a2ab-59e6-89dd-64a1c18fca59"
 KernelAbstractions = "63c18a36-062a-441e-b654-da1e3ab1ce7c"
 Libdl = "8f399da3-3557-5675-b5ff-fb832c97cbdb"
 Libxc = "66e17ffc-8502-11e9-23b5-c9248d0eb96d"
+MarchingCubes = "299715c1-40a9-479a-aaf9-4a633d36f717"
 LinearAlgebra = "37e2e46d-f89d-539d-b4ee-838fcccc9c8e"
 OhMyThreads = "67456a42-1dca-4109-a031-0a68de7e3ad5"
 PeriodicTable = "7b2266bf-644c-5ea3-82d8-af4bbd25a884"
@@ -30,6 +31,15 @@ StaticArrays = "90137ffa-7385-5640-81b9-e52037218182"
 TensorOperations = "6aa20fa7-93e2-5fca-9bc0-fbd0db3c71a2"
 Unitful = "1986cc42-f94f-5a68-af5c-568840ba703d"
 UnitfulAtomic = "a7773ee8-282e-5fa2-be4e-bd808c38a91a"
+
+TOML = "fa267f1f-6049-4f14-aa54-33bafae1ed76"
+WriteVTK = "64499a7a-5c06-52f2-abe2-ccb03c286192"
+
+[weakdeps]
+Makie = "ee78f7c6-11fb-53f2-987a-cfe4a2b5a57a"
+
+[extensions]
+HKQMMakieExt = "Makie"
 
 [compat]
 ArgCheck = "2"
@@ -54,6 +64,9 @@ StaticArrays = "0.12, 1.0"
 TensorOperations = "5"
 Unitful = "1.5"
 UnitfulAtomic = "1.0"
+Makie = "0.24"
+MarchingCubes = "0.1"
+WriteVTK = "1"
 julia = "1.9"
 
 [extras]
