@@ -213,14 +213,14 @@ end
 # Functions that need unitless input
 for op in (:sin, :cos, :tan, :exp, :log)
     @eval function Base.$op(so::ScalarField)
-        @assert dimension(so) == dimension(NoUnits) "Operator needs to be dimensionless"
-        return map($op, so)
+        dimension(so) == dimension(NoUnits) || throw(Unitful.DimensionError(so,NoUnits))
+        return map($op,uconvert(NoUnits,so))
      end
 end
 
 function erf(so::ScalarField)
-    @assert dimension(so) == dimension(NoUnits) "Operator needs to be dimensionless"
-    return map(erf, so)
+    dimension(so) == dimension(NoUnits) || throw(Unitful.DimensionError(so,NoUnits))
+    return map(erf,uconvert(NoUnits,so))
 end
 
 # Functions that can change units
@@ -236,10 +236,11 @@ end
 Base.:(^)(a::ScalarField, x::Number) = map( y->y^x, a; output_unit=unit(a)^x)
 
 function Unitful.uconvert(a::Unitful.Units, so::ScalarField{<:Any, T, <:Any}) where T
-    @assert dimension(a) == dimension(so) "Dimension missmatch"
+    dimension(a) == dimension(so) || throw(Unitful.DimensionError(so,a))
     a == unit(so) && return so
-    conv = (T ∘ ustrip ∘ uconvert)(a, 1*unit(so))
-    return map( x->conv*x, so; output_unit=a)
+    R = typeof(float(real(zero(T))))
+    conv = R(ustrip(a,one(R)*unit(so)))
+    return map(x -> conv*x,so;output_unit=a)
 end
 
 
