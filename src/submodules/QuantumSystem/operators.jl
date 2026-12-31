@@ -82,8 +82,8 @@ struct ScalarField{TA, T, D}
     elementgrid::AbstractElementGrid
     vals::TA
     unit::Unitful.FreeUnits
-    function ScalarField(ega::AbstractElementGrid{<:Any, D}, vals::AbstractArray{T, D}; unit=NoUnits) where {T,D}
-        size(ega) == size(vals) || throw(DimensionMismatch("field must match the operator grid"))
+    function ScalarField(ega::AbstractElementGrid, vals::AbstractArray{T,D}; unit=NoUnits) where {T,D}
+        size(ega) == size(vals) || throw(DimensionMismatch("field values must match the grid shape"))
         ega isa ElementGridArray && check_backend(ega.weights,vals)
         new{typeof(vals), eltype(vals), D}(ega, vals, unit)
     end

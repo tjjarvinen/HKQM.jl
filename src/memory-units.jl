@@ -9,8 +9,8 @@ const TiB = Int64(2)^40
 
 workspace_limit(::Nothing) = nothing
 function workspace_limit(value)
-    value isa Real && !(value isa Bool) && isfinite(value) && 1 <= value <= typemax(Int64) ||
-        throw(ArgumentError("memory limit must be a finite byte count between 1 and $(typemax(Int64))"))
+    value isa Real && !(value isa Bool) && isfinite(value) && 0 < value <= typemax(Int64) ||
+        throw(ArgumentError("memory limit must be a finite byte count greater than zero and at most $(typemax(Int64))"))
     try
         return floor(Int64,value)
     catch e

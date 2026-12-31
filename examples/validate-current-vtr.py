@@ -124,6 +124,63 @@ def validate(path):
     print(f"{Path(path).name}: {shape}, {len(fields)} finite point arrays.")
 
 
+
+def validate_with_vtk(path):
+    """Cross-check the independent reader with VTK and run basic filters."""
+    from vtkmodules.vtkCommonDataModel import vtkPlane
+    from vtkmodules.vtkFiltersCore import vtkCutter, vtkGlyph3D
+    from vtkmodules.vtkFiltersFlowPaths import vtkStreamTracer
+    from vtkmodules.vtkFiltersSources import vtkArrowSource, vtkLineSource
+    from vtkmodules.vtkIOXML import vtkXMLRectilinearGridReader
+
+    axes, fields = read_rectilinear(path)
+    reader = vtkXMLRectilinearGridReader()
+    reader.SetFileName(str(path))
+    reader.Update()
+    geo = reader.GetOutput()
+    assert geo.GetDimensions() == tuple(map(len, axes))
+    vtk_axes = (geo.GetXCoordinates(), geo.GetYCoordinates(), geo.GetZCoordinates())
+    for axis, points in zip(axes, vtk_axes):
+        assert axis == [points.GetValue(i) for i in range(len(axis))]
+    for name, values in fields.items():
+        field = geo.GetPointData().GetArray(name)
+        assert field.GetNumberOfValues() == len(values)
+        assert all(field.GetValue(i) == value for i, value in enumerate(values))
+
+    if "current" in fields and "state_real" in fields:
+        geo.GetPointData().SetActiveVectors("current")
+        plane = vtkPlane()
+        plane.SetNormal(0, 0, 1)
+        slice_filter = vtkCutter()
+        slice_filter.SetInputData(geo)
+        slice_filter.SetCutFunction(plane)
+        slice_filter.Update()
+        assert slice_filter.GetOutput().GetNumberOfPoints() > 0
+
+        arrow = vtkArrowSource()
+        glyph = vtkGlyph3D()
+        glyph.SetInputConnection(slice_filter.GetOutputPort())
+        glyph.SetSourceConnection(arrow.GetOutputPort())
+        glyph.SetVectorModeToUseVector()
+        glyph.SetScaleFactor(0.25)
+        glyph.Update()
+        assert glyph.GetOutput().GetNumberOfPoints() > 0
+
+        seeds = vtkLineSource()
+        seeds.SetPoint1(1, 0, 0)
+        seeds.SetPoint2(2, 0, 0)
+        seeds.SetResolution(3)
+        tracer = vtkStreamTracer()
+        tracer.SetInputData(geo)
+        tracer.SetSourceConnection(seeds.GetOutputPort())
+        tracer.SetMaximumPropagation(12)
+        tracer.Update()
+        assert tracer.GetOutput().GetNumberOfLines() > 0
+    print("VTK reader agrees on coordinates, array shapes and all point values.")
+
+
 if __name__ == "__main__":
-    for filename in argv[1:]:
+    for filename in (v for v in argv[1:] if v != "--vtk"):
         validate(filename)
+        if "--vtk" in argv:
+            validate_with_vtk(filename)

@@ -132,6 +132,7 @@ end
     @test (KiB,MiB,GiB,TiB) == (1024,2^20,2^30,2^40)
     @test HKQM.workspace_limit(1.5GiB) == 1610612736
     @test HKQM.workspace_limit(10.9) == 10
+    @test HKQM.workspace_limit(.5) == 0
     for cap in (0,-1,Inf,NaN,2.0^63,"1 MiB",true)
         @test_throws ArgumentError HKQM.workspace_limit(cap)
     end
@@ -184,6 +185,14 @@ end
     @test_throws ArgumentError current_flux(j;axis=:y,position=.1)
     @test_throws ArgumentError current_flux(j;axis=:y,position=0,ranges=((0,1),(0,4)))
     @test_throws ArgumentError azimuthal_current(j)
+end
+
+@testset "Milestone 8 large Float32 coefficient reduction" begin
+    n = 128^3
+    x = ones(Float32,n)
+    y = fill(1f-5,n)
+    y[1] = 1
+    @test M8H.coefficient_dot(x,y) === Float32(sum(Float64,y))
 end
 
 @testset "Milestone 8 independent visualization dependency" begin

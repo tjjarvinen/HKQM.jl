@@ -55,6 +55,11 @@ const M8Ext = Base.get_extension(HKQM,:HKQMMakieExt)
     result = eigensolve(H,s;maxiter=0,verbosity=0)
     _,_,from_result = plot_current(result;orbital=[1],component=:diamagnetic)
     @test from_result !== nothing
+    reference = eigensolve(h,s;maxiter=0,verbosity=0,energy_tol=nothing,
+                           residual_tol=nothing,subspace_tol=nothing,exterior_energy=nothing)
+    response = uniform_magnetic_response(reference;direction=(0,0,1),iterations=0,reference_tol=100)
+    _,_,from_response = plot_current(response;orbital=[1],component=:paramagnetic)
+    @test from_response !== nothing
     directory = get(ENV,"HKQM_VISUAL_TEST_OUTPUT",mktempdir())
     mkpath(directory)
     if nameof(backend) === :CairoMakie

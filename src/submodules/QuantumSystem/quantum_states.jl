@@ -4,8 +4,8 @@ mutable struct QuantumState{TA,T,N}
     elementgrid::AbstractElementGrid
     psi::TA
     unit::Unitful.FreeUnits
-    function QuantumState(aeg::AbstractElementGrid{Taeg, N}, ψ::AbstractArray{T,N}, unit::Unitful.FreeUnits=NoUnits) where {T,N,Taeg}
-        @assert size(aeg) == size(ψ)
+    function QuantumState(aeg::AbstractElementGrid, ψ::AbstractArray{T,N}, unit::Unitful.FreeUnits=NoUnits) where {T,N}
+        size(aeg) == size(ψ) || throw(DimensionMismatch("state coefficients must match the grid shape"))
         aeg isa ElementGridArray && check_backend(aeg.weights,ψ)
         new{typeof(ψ), T, N}(aeg, ψ, unit)
     end
@@ -53,6 +53,8 @@ end
 
 get_elementgrid(qs::QuantumState) = qs.elementgrid
 
+
+equivalent_basis(a,b) = a === b
 
 function equivalent_basis(a::ElementGridArray,b::ElementGridArray)
     a === b && return true
