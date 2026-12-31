@@ -8,7 +8,7 @@ include("milestone6-fixtures.jl")
     for k in (.2,.7)
         @test apply_helmholtz(grid,ψ,k;workspace=ws) ≈ apply_helmholtz(grid,ψ,k)
     end
-    @test_throws ArgumentError apply_poisson!(ψ,ψ,grid;workspace=ws)
+    @test_throws ArgumentError apply_poisson!(ψ,grid,ψ;workspace=ws)
     @test_throws ArgumentError M6Q.estimate_execution_bytes(grid;budget=1)
     @test M6Q.estimate_execution_bytes(grid;xc=true,xc_batch_size=3).xc >
           M6Q.estimate_execution_bytes(grid;xc=true).xc

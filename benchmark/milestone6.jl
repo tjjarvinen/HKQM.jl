@@ -60,21 +60,21 @@ function run_case(order, elements)
     green = GreenWorkspace(grid,source)
     load = similar(source)
     measure("poisson_raw_reused",grid) do
-        apply_poisson!(load,source,grid;workspace=green)
+        poisson_load!(load,grid,source;workspace=green)
     end
     for S in (ftype,Complex{ftype})
         x = S.(source)
         workspace = GreenWorkspace(grid,x)
         dest = similar(x)
         row,_ = measure("helmholtz_raw_reused",grid,Dict("coefficient_type"=>string(S))) do
-            apply_helmholtz!(dest,x,grid,ftype(.4);workspace)
+            helmholtz_load!(dest,grid,x,ftype(.4);workspace)
         end
         row["owned_workspace_bytes"] = sum(a -> length(a)*sizeof(eltype(a)),workspace.scratch)
         if m6_storage !== Array && S <: Complex
             cached = GreenWorkspace(grid,x;cache_factors=true)
             reference = Array(dest)
             row,_ = measure("helmholtz_raw_cached_complex",grid) do
-                apply_helmholtz!(dest,x,grid,ftype(.4);workspace=cached)
+                helmholtz_load!(dest,grid,x,ftype(.4);workspace=cached)
             end
             isapprox(Array(dest),reference;rtol=ftype === Float32 ? 3f-5 : 2e-12) ||
                 error("cached and mixed-complex contractions differ")
@@ -98,8 +98,8 @@ function run_case(order, elements)
         end
         second = GreenWorkspace(grid,source)
         second_load = similar(source)
-        first_run() = apply_helmholtz!(load,source,grid,ftype(.4);workspace=green)
-        second_run() = apply_helmholtz!(second_load,source,grid,ftype(.6);workspace=second)
+        first_run() = helmholtz_load!(load,grid,source,ftype(.4);workspace=green)
+        second_run() = helmholtz_load!(second_load,grid,source,ftype(.6);workspace=second)
         measure("two_helmholtz_sequential",grid) do
             first_run()
             second_run()

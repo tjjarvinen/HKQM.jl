@@ -10,6 +10,8 @@ makedocs(
     #modules = [HKQM],
     pages = [
         "Home" => "index.md",
+        "Modern API and migration" => "milestone8-api.md",
+        "Milestone 8 Results" => "milestone8-results.md",
         "Guide" => "guide.md",
         "Changing Data Types" => "different-variables.md",
         "Theory" => "theory.md",
@@ -28,7 +30,7 @@ makedocs(
         "Milestone 6 Results" => "milestone6-results.md",
         "Magnetic Calculations" => "magnetic-calculations.md",
         "Milestone 7 Results" => "milestone7-results.md",
-        "Visualizing Wave Function" => "visualization.md",
+        "Visualization and Export" => "visualization.md",
         "Toroidal and Poloidal Currents" => "toroidal-poloidal.md"
     ]
 )

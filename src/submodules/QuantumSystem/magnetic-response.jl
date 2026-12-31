@@ -88,7 +88,7 @@ function magnetic_response(h::HamiltonOperator,reference::Union{EigensolveResult
         throw(ArgumentError("pass the functional used in the DFT reference"))
     !(reference isa DFTResult) && !isnothing(functional) &&
         throw(ArgumentError("an XC functional requires a DFT reference"))
-    xc = isnothing(functional) ? nothing : resolve_xc(functional)
+    xc = isnothing(functional) ? nothing : resolve_xc(functional,grid)
     isnothing(xc) || check_dft_interaction((;interaction_scale))
     R = typeof(real(zero(eltype(first(input).psi))))
     R in (Float32,Float64) || throw(ArgumentError("response needs a Float32 or Float64 reference"))
@@ -197,8 +197,10 @@ cartesian_magnetic_response(h,reference;kwargs...) =
 """Extract one current response column, with the same selections as `current_density`."""
 function current_response(r::MagneticResponse;kwargs...)
     j = current_density(r.hamiltonian,r.states;occupation=r.metadata.occupation,kwargs...)
+    meta = merge(j.metadata,r.metadata,(;kind=:response,parameter_scale=r.parameter_scale,
+                                         reference_parameter=r.reference))
     return CurrentField(j.grid,map(v -> response_tangent.(v),j.components);
-                        scale=j.scale/r.parameter_scale)
+                        scale=j.scale/r.parameter_scale,metadata=meta)
 end
 
 """Orbital magnetic-moment derivative from one magnetic response direction."""
@@ -210,3 +212,57 @@ response_energy(r::MagneticResponse) = (;
     primal=map(x -> isnothing(x) ? nothing : response_value.(x),r.energy),
     tangent=map(x -> isnothing(x) ? nothing : response_tangent.(x),r.energy),
     parameter_scale=r.parameter_scale)
+
+current_states(r::IsolatedResult) = current_states(r.solver)
+
+function uniform_magnetic_response(reference::CalculationResult;direction,kwargs...)
+    reference = solver_result(reference)
+    reference.converged || throw(ArgumentError("magnetic response requires a converged reference"))
+    settings = restart_settings(reference)
+    h = settings.hamiltonian
+    defaults = (;settings.shift,settings.damping,settings.tail_correction)
+    if reference isa RestrictedResult
+        p = settings.product_options
+        defaults = merge(defaults,(;settings.interaction_scale,product_quadrature=p.quadrature,
+                                  p.batch_size,p.max_workspace_bytes,settings.xc_quadrature,
+                                  settings.xc_batch_size))
+    end
+    if h isa MagneticHamiltonian
+        haskey(h.metadata,:B) || haskey(kwargs,:B) ||
+            throw(ArgumentError("reference uses an arbitrary vector potential; supply its matching field explicitly or use magnetic_response"))
+        defaults = merge(defaults,(; B=get(h.metadata,:B,(0,0,0)),
+                         origin=get(h.metadata,:origin,(0,0,0)),h.metadata.quadrature,charge=h.charge))
+        h = HamiltonOperator(h.V;m=h.T.m,output_unit=unit(h))
+    end
+    h isa HamiltonOperator || throw(ArgumentError("response needs a local one-electron Hamiltonian"))
+    options = merge(defaults,(; kwargs...))
+    if reference isa DFTResult && !haskey(options,:functional)
+        xc = restore_functional(settings.xc_config)
+        try
+            return uniform_magnetic_response(h,reference;direction,options...,functional=xc)
+        finally
+            close(xc)
+        end
+    end
+    return uniform_magnetic_response(h,reference;direction,options...)
+end
+
+cartesian_magnetic_response(reference::CalculationResult;kwargs...) =
+    (uniform_magnetic_response(reference;direction=ntuple(i -> Int(i == d),3),kwargs...)
+     for d in 1:3)
+
+function current_density(reference::CalculationResult;kwargs...)
+    h = restart_settings(solver_result(reference)).hamiltonian
+    h isa MagneticHamiltonian || throw(ArgumentError("result has no finite-field magnetic Hamiltonian"))
+    return current_density(h,reference;kwargs...)
+end
+
+function Base.show(io::IO,r::MagneticResponse)
+    residual = last(r.history)
+    print(io,"MagneticResponse(",residual.sweep," sweeps; primal residual ",residual.primal_residual,
+          ", tangent residual ",residual.tangent_residual," hartree)")
+end
+function Base.show(io::IO,::MIME"text/plain",r::MagneticResponse)
+    show(io,r)
+    print(io,"\n  Parameter scale ",r.parameter_scale,"\n  ",r.metadata)
+end

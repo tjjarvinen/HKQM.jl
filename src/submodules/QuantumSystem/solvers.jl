@@ -30,7 +30,7 @@ end
 
 function Base.show(io::IO,result::EigensolveResult)
     print(io,"Bound-state solve (",result.status,", ",result.iterations," sweeps), ",
-          length(result.states)," candidates, energies ",result.energies)
+          length(result.states)," candidates, lowest Ritz energy ",first(result.energies))
 end
 
 function block_orthonormalize!(block,grid,metric,scratch)
@@ -126,7 +126,7 @@ function energy_coefficients!(out,op,grid,src)
     return out
 end
 
-function potential_coefficients!(out,op::LocalPotential,grid,src,ws)
+function potential_coefficients!(out,op::ScalarOperator,grid,src,ws)
     apply_potential!(out,op,grid,src,ws)
     scale = typeof(real(zero(eltype(out))))(ustrip(u"hartree",1*unit(op)))
     out .*= scale
@@ -137,11 +137,11 @@ potential_coefficients!(out,op,grid,src,ws) = energy_coefficients!(out,op,grid,s
 
 function one_electron_type(h,grid,prototype,V,initial_type=eltype(prototype))
     T = float(promote_type(eltype(grid.weights),initial_type,magnetic_type(h)))
-    h isa LocalHamiltonian && V isa LocalPotential &&
+    h isa LocalHamiltonian && V isa ScalarOperator &&
         return float(promote_type(T,potential_type(V,grid)))
     trial = QuantumState(grid,T.(prototype))
     action_type = h isa LocalHamiltonian ? T : eltype((h*trial).psi)
-    source_type = isnothing(V) ? T : V isa LocalPotential ? potential_type(V,grid) : eltype((V*trial).psi)
+    source_type = isnothing(V) ? T : V isa ScalarOperator ? potential_type(V,grid) : eltype((V*trial).psi)
     return float(promote_type(T,action_type,source_type))
 end
 
@@ -149,7 +149,7 @@ solver_workspace(prototype,T,h) =
     (; action=similar(prototype,T),metric=similar(prototype,T),
        tensor=tensor_scratch(prototype,T),magnetic=magnetic_workspace(h,prototype,T))
 
-solver_potential_workspace(V,grid,work) = V isa LocalPotential ?
+solver_potential_workspace(V,grid,work) = V isa ScalarOperator ?
     LocalPotentialWorkspace(V,grid,work.action; projection=first(work.tensor),
                             calculation_type=eltype(work.action)) : nothing
 
@@ -300,7 +300,7 @@ criteria_met(tol,value) = isnothing(tol) || (!isnothing(value) && value <= tol)
 
 """
     eigensolve(H, initial_states; maxiter=200, energy_tol=1e-8,
-               overlap_tol=1e-6, residual_tol=1e-6, rotation=:final,
+               subspace_tol=1e-6, residual_tol=1e-6, rotation=:final,
                shift_strategy=:fixed, shift=-1, update=:residual, verbosity=1)
 
 Find one candidate per initial state without mutating the inputs.
@@ -318,8 +318,14 @@ requires a HamiltonOperator or a matching explicit `potential` and
 `kinetic`. Secondary integral diagnostics are evaluated at
 `integral_cadence` (0 disables intermediate evaluations) and at termination.
 """
+function subspace_tolerance(subspace,overlap,default)
+    subspace !== missing && overlap !== missing &&
+        throw(ArgumentError("provide subspace_tol or the overlap_tol alias"))
+    return subspace !== missing ? subspace : overlap !== missing ? overlap : default
+end
+
 function eigensolve(H::AbstractOperator{1},states;
-                    maxiter::Int=200, energy_tol=1e-8, overlap_tol=1e-6, residual_tol=1e-6,
+                    maxiter::Int=200, energy_tol=1e-8, subspace_tol=missing, overlap_tol=missing, residual_tol=1e-6,
                     rotation::Symbol=:final, rotation_interval::Int=5,
                     shift_strategy::Symbol=:fixed, shift=-1, shift_floor=1e-4,
                     update::Symbol=:residual, damping=1, verbosity::Int=1, io::IO=stderr,
@@ -344,7 +350,7 @@ function eigensolve(H::AbstractOperator{1},states;
     isnothing(kinetic) && (kinetic = HamiltonOperatorFreeParticle())
     kinetic isa HamiltonOperatorFreeParticle ||
         throw(ArgumentError("kinetic must be a HamiltonOperatorFreeParticle"))
-    V = isnothing(potential) ? nothing : potential_operator(potential)
+    V = isnothing(potential) ? nothing : snapshot_potential(potential_operator(potential))
 
     initial_type = promote_type(map(s -> eltype(s.psi),states)...)
     T = one_electron_type(H,grid,first(states).psi,V,initial_type)
@@ -360,7 +366,8 @@ function eigensolve(H::AbstractOperator{1},states;
         throw(ArgumentError("shift must be strictly negative and shift_floor positive"))
     isfinite(η) && η > 0 || throw(ArgumentError("damping must be finite and positive"))
     etol = isnothing(energy_tol) ? nothing : energy_parameter(energy_tol,R)
-    stol = isnothing(overlap_tol) ? nothing : R(overlap_tol)
+    tolerance = subspace_tolerance(subspace_tol,overlap_tol,1e-6)
+    stol = isnothing(tolerance) ? nothing : R(tolerance)
     rtol = isnothing(residual_tol) ? nothing :
         update === :direct ? R(residual_tol) : energy_parameter(residual_tol,R)
     all(x -> isnothing(x) || (isfinite(x) && x >= 0),(etol,stol,rtol)) ||
@@ -497,6 +504,8 @@ function eigensolve(H::AbstractOperator{1},states;
         orthogonality=orthogonality_error(work,grid,block), final_shifts=final_shifts .* u"hartree",
         helmholtz_applications=sum(applications), applications_per_state=applications,
         seconds=(time_ns()-start)/1e9, tail_correction=correction, shift_strategy,
+        restart=(; hamiltonian=snapshot_hamiltonian(H,V),kinetic,potential=V,shift=μ,damping=η,
+                    tail_correction=correction,update,exterior_energy=exterior),
         state_bytes=sizeof(T)*length(grid)*length(block),
         global_scratch_bytes=sizeof(T)*length(grid)*4,
         potential_workspace_bytes=isnothing(ws) ? 0 : ws.bytes)
@@ -507,3 +516,14 @@ end
 
 eigensolve(H::AbstractOperator{1},state::QuantumState; kwargs...) =
     eigensolve(H,(state,); kwargs...)
+
+function eigensolve(H::AbstractOperator{1},n::Integer;grid,initial_states=nothing,seed_width=0.2,kwargs...)
+    1 <= n <= length(grid) || throw(ArgumentError("invalid number of eigenstates"))
+    seeds = solver_seeds(grid,n,initial_states,seed_width)
+    return eigensolve(H,seeds;kwargs...)
+end
+
+# Convenience entry points always use the one-electron Hamiltonian path.
+HamiltonOperator(f;kwargs...) = HamiltonOperator(LocalPotential(f);kwargs...)
+eigensolve(f,n::Integer;kwargs...) = eigensolve(HamiltonOperator(f),n;kwargs...)
+eigensolve(f,states;kwargs...) = eigensolve(HamiltonOperator(f),states;kwargs...)

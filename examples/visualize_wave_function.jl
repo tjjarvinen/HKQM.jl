@@ -1,3 +1,4 @@
+# Legacy six-dimensional example. For Galerkin data use examples/visualization-smoke.jl.
 using HKQM
 using Interpolations
 using GLMakie

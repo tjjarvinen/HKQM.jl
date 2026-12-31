@@ -49,11 +49,11 @@ end
 Base.:(+)(ao::AbstractOperator) = ao
 Base.:(-)(ao::AbstractOperator) = -1*ao
 
-dot(v1::AbstractOperator{N}, v2::AbstractOperator{N}) where N = sum(v1.*v2)
+dot(v1::AbstractOperator{N}, v2::AbstractOperator{N}) where N = sum(i -> v1[i]*v2[i],1:N)
 
 function cross(v1::AbstractOperator{3}, v2::AbstractOperator{3})
     r1 = v1[2]*v2[3] - v1[3]*v2[2]
-    r2 = v1[1]*v2[3] - v1[3]*v2[1]
+    r2 = v1[3]*v2[1] - v1[1]*v2[3]
     r3 = v1[1]*v2[2] - v1[2]*v2[1]
     return VectorOperator(r1,r2,r3)
 end
@@ -61,57 +61,76 @@ end
 function cross(v1::AbstractOperator{3}, v2::AbstractVector)
     @assert length(v2) == 3
     r1 = v1[2]*v2[3] - v1[3]*v2[2]
-    r2 = v1[1]*v2[3] - v1[3]*v2[1]
+    r2 = v1[3]*v2[1] - v1[1]*v2[3]
     r3 = v1[1]*v2[2] - v1[2]*v2[1]
     return [r1,r2,r3]
 end
 
 Base.:(*)(op::AbstractOperator{1}, qs::QuantumState) = op(qs)
-Base.:(*)(op::AbstractOperator, qs::QuantumState) = map(f->f(qs), op)
+Base.:(*)(op::AbstractOperator, qs::QuantumState) = map(i -> op[i](qs),1:length(op))
 
 
 braket(psi1::QuantumState, ao::AbstractOperator{1}, psi2::QuantumState) = braket(psi1, ao*psi2)
 
 function braket(psi1::QuantumState, ao::AbstractOperator, psi2::QuantumState)
-    return map( o->braket(psi1, o*psi2), ao )
+    return map(i -> braket(psi1,ao[i]*psi2),1:length(ao))
 end
 
-## ScalarOperator
+## ScalarField
 
-struct ScalarOperator{TA, T, D} <: GridFixedOperator{1} where{TA<:AbstractArray{T, D}, T, D<:Int}
+struct ScalarField{TA, T, D}
     elementgrid::AbstractElementGrid
     vals::TA
     unit::Unitful.FreeUnits
-    function ScalarOperator(ega::AbstractElementGrid{<:Any, D}, vals::AbstractArray{T, D}; unit=NoUnits) where {T,D}
-        size(ega) == size(vals) || throw(DimensionMismatch("field must match the operator grid"))
+    function ScalarField(ega::AbstractElementGrid, vals::AbstractArray{T,D}; unit=NoUnits) where {T,D}
+        size(ega) == size(vals) || throw(DimensionMismatch("field values must match the grid shape"))
         ega isa ElementGridArray && check_backend(ega.weights,vals)
         new{typeof(vals), eltype(vals), D}(ega, vals, unit)
     end
 end
 
-function ScalarOperator(so::ScalarOperator; unit=NoUnits)
-    return ScalarOperator(get_elementgrid(so), so.vals; unit=unit)
+function ScalarField(so::ScalarField; unit=unit(so))
+    return ScalarField(get_elementgrid(so), so.vals; unit=unit)
 end
 
-function ScalarOperator(qs::QuantumState; unit=NoUnits)
-    return ScalarOperator(get_elementgrid(qs), qs.psi; unit=unit)
+function ScalarField(qs::QuantumState; unit=unit(qs))
+    return ScalarField(get_elementgrid(qs), qs.psi; unit=unit)
 end
 
-get_values(so::ScalarOperator) = so.vals
+get_values(so::ScalarField) = so.vals
 
-function convert_array_type(T, so::ScalarOperator)
-    return ScalarOperator(get_elementgrid(so), T(so.vals); unit=unit(so) )
+get_elementgrid(field::ScalarField) = field.elementgrid
+Base.size(field::ScalarField,args...) = size(field.vals,args...)
+Base.axes(field::ScalarField,args...) = axes(field.vals,args...)
+Base.firstindex(field::ScalarField,args...) = firstindex(field.vals,args...)
+Base.lastindex(field::ScalarField,args...) = lastindex(field.vals,args...)
+Base.eltype(field::ScalarField) = eltype(field.vals)
+Base.getindex(field::ScalarField,inds...) = getindex(field.vals,inds...)
+Unitful.unit(field::ScalarField) = field.unit
+Unitful.dimension(field::ScalarField) = dimension(unit(field))
+Base.similar(field::ScalarField,::Type{T}=eltype(field)) where T =
+    ScalarField(get_elementgrid(field),similar(field.vals,T);unit=unit(field))
+Base.show(io::IO,field::ScalarField) =
+    print(io,"ScalarField(",join(size(field)," × "),"; ",eltype(field),", ",unit(field),")")
+
+function ScalarField(grid::ElementGridArray,field::ScalarField)
+    return ScalarField(grid,transfer_coefficients(grid,get_elementgrid(field),get_values(field));
+                       unit=unit(field))
 end
 
-function (so::ScalarOperator{<:Any,<:Any,D})(qs::QuantumState{<:Any,<:Any,D}) where D
-    check_grid(get_elementgrid(so), get_elementgrid(qs))
-    return QuantumState(get_elementgrid(so), so.vals.*qs.psi, unit(so)*unit(qs))
+function ScalarField(grid::AbstractElementGrid,f;unit=NoUnits)
+    return ScalarField(grid,sample_grid(r -> potential_value(f(r...),unit),grid);unit)
 end
 
-QuantumState(so::ScalarOperator) = QuantumState(get_elementgrid(so), so.vals, unit(so))
+function convert_array_type(T,field::ScalarField)
+    grid = ElementGridArray(get_elementgrid(field);array_type=T)
+    return ScalarField(grid,field)
+end
 
-function Base.map(f, so::ScalarOperator; output_unit=unit(so))
-    return ScalarOperator(
+QuantumState(so::ScalarField) = QuantumState(get_elementgrid(so), so.vals, unit(so))
+
+function Base.map(f, so::ScalarField; output_unit=unit(so))
+    return ScalarField(
         get_elementgrid(so),
         f.(so.vals);
         unit=output_unit
@@ -121,12 +140,12 @@ end
 
 function Base.map(
     f, 
-    so1::ScalarOperator{<:Any, <:Any, D}, 
-    so2::ScalarOperator{<:Any, <:Any, D}; 
+    so1::ScalarField{<:Any, <:Any, D},
+    so2::ScalarField{<:Any, <:Any, D};
     output_unit=unit(so1)
 ) where D
     check_grid(get_elementgrid(so1), get_elementgrid(so2))
-    return ScalarOperator(
+    return ScalarField(
         get_elementgrid(so1),
         f.(so1.vals, so2.vals);
         unit=output_unit
@@ -135,11 +154,11 @@ end
 
 
 function Base.:(+)(
-    so1::ScalarOperator{<:Any, T1, D}, 
-    so2::ScalarOperator{<:Any, T2, D}
+    so1::ScalarField{<:Any, T1, D},
+    so2::ScalarField{<:Any, T2, D}
 ) where {T1, T2, D}
     check_grid(get_elementgrid(so1), get_elementgrid(so2))
-    @assert dimension(so1) == dimension(so2)
+    dimension(so1) == dimension(so2) || throw(Unitful.DimensionError(so1,so2))
     T = promote_type(T1, T2)
     conv = ustrip(unit(so1), one(T)*unit(so2))
     return map(so1, so2) do a,b
@@ -148,11 +167,11 @@ function Base.:(+)(
 end
 
 function Base.:(-)(
-    so1::ScalarOperator{<:Any, T1, D}, 
-    so2::ScalarOperator{<:Any, T2, D}
+    so1::ScalarField{<:Any, T1, D},
+    so2::ScalarField{<:Any, T2, D}
 ) where {T1, T2, D}
     check_grid(get_elementgrid(so1), get_elementgrid(so2))
-    @assert dimension(so1) == dimension(so2)
+    dimension(so1) == dimension(so2) || throw(Unitful.DimensionError(so1,so2))
     T = promote_type(T1, T2)
     conv = -ustrip(unit(so1), one(T)*unit(so2))
     return map(so1, so2) do a,b
@@ -162,12 +181,12 @@ end
 
 for OP in (:(+), :(-))
     @eval begin
-        function Base.$OP(a::ScalarOperator, x::Number)
+        function Base.$OP(a::ScalarField, x::Number)
             @assert dimension(a) == dimension(x) "Dimension missmatch"
             y = ustrip(uconvert(unit(a), x))
             return map( b->$OP(b,y), a)
         end
-        function Base.$OP(x::Number, a::ScalarOperator)
+        function Base.$OP(x::Number, a::ScalarField)
             @assert dimension(a) == dimension(x) "Dimension missmatch"
             y = ustrip(uconvert(unit(a), x))
             return map( b-> $OP(y,b), a)
@@ -178,13 +197,13 @@ end
 
 for OP in (:(/), :(*))
     @eval begin
-        function Base.$OP(a::ScalarOperator,b::ScalarOperator)
+        function Base.$OP(a::ScalarField,b::ScalarField)
             return map( (x,y)-> $OP(x,y), a, b; output_unit=$OP(unit(a), unit(b)))
         end
-        function Base.$OP(a::ScalarOperator, x::Number)
+        function Base.$OP(a::ScalarField, x::Number)
             return map( b-> $OP(b,ustrip(x)), a; output_unit=$OP(unit(a), unit(x)) )
         end
-        function Base.$OP(x::Number, a::ScalarOperator)
+        function Base.$OP(x::Number, a::ScalarField)
             return map( b-> $OP(ustrip(x),b), a; output_unit=$OP(unit(x), unit(a)) )
         end
     end
@@ -193,34 +212,35 @@ end
 
 # Functions that need unitless input
 for op in (:sin, :cos, :tan, :exp, :log)
-    @eval function Base.$op(so::ScalarOperator)
-        @assert dimension(so) == dimension(NoUnits) "Operator needs to be dimensionless"
-        return map($op, so)
+    @eval function Base.$op(so::ScalarField)
+        dimension(so) == dimension(NoUnits) || throw(Unitful.DimensionError(so,NoUnits))
+        return map($op,uconvert(NoUnits,so))
      end
 end
 
-function erf(so::ScalarOperator)
-    @assert dimension(so) == dimension(NoUnits) "Operator needs to be dimensionless"
-    return map(erf, so)
+function erf(so::ScalarField)
+    dimension(so) == dimension(NoUnits) || throw(Unitful.DimensionError(so,NoUnits))
+    return map(erf,uconvert(NoUnits,so))
 end
 
 # Functions that can change units
 for op in (:sqrt, :cbrt)
-    @eval Base.$op(so::ScalarOperator) = map($op, so; output_unit=$op(unit(so)))
+    @eval Base.$op(so::ScalarField) = map($op, so; output_unit=$op(unit(so)))
 end
 
 # Functions that dont change units
-for op in (:real, :imag)
-    @eval Base.$op(so::ScalarOperator) = map($op, so; output_unit=unit(so))
+for op in (:real, :imag, :conj, :abs, :-)
+    @eval Base.$op(so::ScalarField) = map($op, so; output_unit=unit(so))
 end
 
-Base.:(^)(a::ScalarOperator, x::Number) = map( y->y^x, a; output_unit=unit(a)^x)
+Base.:(^)(a::ScalarField, x::Number) = map( y->y^x, a; output_unit=unit(a)^x)
 
-function Unitful.uconvert(a::Unitful.Units, so::ScalarOperator{<:Any, T, <:Any}) where T
-    @assert dimension(a) == dimension(so) "Dimension missmatch"
+function Unitful.uconvert(a::Unitful.Units, so::ScalarField{<:Any, T, <:Any}) where T
+    dimension(a) == dimension(so) || throw(Unitful.DimensionError(so,a))
     a == unit(so) && return so
-    conv = (T ∘ ustrip ∘ uconvert)(a, 1*unit(so))
-    return map( x->conv*x, so; output_unit=a)
+    R = typeof(float(real(zero(T))))
+    conv = R(ustrip(a,one(R)*unit(so)))
+    return map(x -> conv*x,so;output_unit=a)
 end
 
 
@@ -229,13 +249,20 @@ end
 struct VectorOperator{N} <: AbstractOperator{N}
     operators::Vector{AbstractOperator{1}}
     function VectorOperator(op::AbstractVector{<:AbstractOperator{1}})
-        @assert all(x-> size(x)===size(op[begin]), op) "Scalar operators have different sizes"
-        @assert all(x-> dimension(x)==dimension(op[begin]), op)
-        new{length(op)}(op)
+        isempty(op) && throw(ArgumentError("provide at least one scalar operator"))
+        sizes = filter(!ismissing,map(size,op))
+        isempty(sizes) || all(==(first(sizes)),sizes) || throw(DimensionMismatch("scalar operators have different sizes"))
+        grids = filter(!ismissing,map(get_elementgrid,op))
+        for grid in grids
+            check_grid(first(grids),grid)
+        end
+        all(x -> dimension(x) == dimension(first(op)),op) ||
+            throw(ArgumentError("scalar operators have different unit dimensions"))
+        return new{length(op)}(op)
     end
 end
 
-VectorOperator(op::AbstractOperator{1}...) = VectorOperator( collect(op) )
+VectorOperator(op::AbstractOperator{1}...) = VectorOperator(collect(op))
 Base.getindex(v::VectorOperator, i...) = v.operators[i...]
 
 Unitful.unit(v::VectorOperator) = unit(v[begin])
@@ -264,30 +291,22 @@ for OP in (:(+), :(-), :(*))
         Base.$OP(a::VectorOperator, x::Number) = VectorOperator($OP.(a.operators,x))
         Base.$OP(x::Number, a::VectorOperator) = VectorOperator($OP.(x,a.operators))
 
-        function Base.$OP(v::VectorOperator,s::ScalarOperator)
-            @assert size(v) == size(s)
-            VectorOperator( map( x-> $OP(x,s), v) )
-        end
-        function Base.$OP(s::ScalarOperator,v::VectorOperator)
-            @assert size(v) == size(s)
-            VectorOperator( map( x-> $OP(s,x), v) )
-        end
+
     end
 end
 
 
 for OP in [:(/)]
     @eval begin
-        function Base.$OP(v::VectorOperator,s::ScalarOperator)
-            @assert size(v) == size(s)
-            VectorOperator( map( x-> $OP(x,s), v) )
-        end
         Base.$OP(a::VectorOperator, x::Number) = VectorOperator($OP.(a.operators,x))
     end
 end
 
 
-Base.:(-)(a::VectorOperator) = VectorOperator( map(x->-x, a)  )
+Base.:*(v::VectorOperator,s::AbstractOperator{1}) = VectorOperator(map(o -> o*s,v.operators))
+Base.:*(s::AbstractOperator{1},v::VectorOperator) = VectorOperator(map(o -> s*o,v.operators))
+
+Base.:(-)(a::VectorOperator) = VectorOperator(-a.operators)
 
 
 ## Position operator
@@ -297,7 +316,7 @@ function position_operator(ega::ElementGridArray, i)
     shape = ntuple(d -> d == i ? length(coordinate) : 1, ndims(ega))
     out = similar(ega,eltype(coordinate))
     out .= reshape(on_storage(out,coordinate),shape)
-    return ScalarOperator(ega,out;unit=unit(ega))
+    return ScalarOperator(ScalarField(ega,out;unit=unit(ega)))
 end
 
 
@@ -368,6 +387,33 @@ end
 Unitful.dimension(lo::LaplaceOperator) = dimension(u"m"^-2)
 
 
+struct AdjointNodalDerivative{O} <: AbstractOperator{1}
+    operator::O
+end
+Base.adjoint(op::Union{DerivativeOperator,LaplaceOperator}) = AdjointNodalDerivative(op)
+Base.adjoint(op::AdjointNodalDerivative) = op.operator
+Unitful.dimension(op::AdjointNodalDerivative) = dimension(op.operator)
+
+function (a::AdjointNodalDerivative)(state::QuantumState)
+    grid = get_elementgrid(state)
+    src = get_values(state)
+    T = float(promote_type(eltype(src),eltype(grid.weights)))
+    metric,term,out = ntuple(_ -> similar(src,T),3)
+    scratch = tensor_scratch(src,T)
+    metric_action!(metric,grid,src,scratch)
+    order = a.operator isa DerivativeOperator ? a.operator.order : 2
+    axes = a.operator isa DerivativeOperator ? (a.operator.coordinate,) : (1,2,3)
+    fill!(out,zero(T))
+    for axis in axes
+        contract = (contract_x!,contract_y!,contract_z!)[axis]
+        contract(term,metric,adjoint(get_derivative_matrix(grid,axis,order)))
+        out .+= term
+    end
+    project_load!(out,grid;scratch=first(scratch))
+    return QuantumState(grid,out,unit(state)/unit(grid)^order)
+end
+
+
 ## Untility operators
 
 struct ConstantTimesOperator{TO,T,N} <: AbstractOperator{N}
@@ -384,6 +430,8 @@ Base.:(*)(a::Number, op::AbstractOperator) = ConstantTimesOperator(op,a)
 Base.:(/)(op::AbstractOperator, a::Number) = ConstantTimesOperator(op,1/a)
 
 Base.getindex(cto::ConstantTimesOperator,i::Int) = cto.a*cto.op[i]
+get_elementgrid(cto::ConstantTimesOperator) = get_elementgrid(cto.op)
+Base.size(cto::ConstantTimesOperator) = size(cto.op)
 
 Unitful.unit(op::ConstantTimesOperator) = unit(op.op) * unit(op.a)
 Unitful.dimension(op::ConstantTimesOperator) = dimension(op.op) * dimension(op.a)
@@ -506,7 +554,7 @@ Unitful.unit(H::HamiltonOperator) = unit(H.T)
 
 
 potential_operator(V::AbstractOperator{1}) = V
-potential_operator(V::ScalarOperator) = LocalPotential(V)
+HamiltonOperator(V::ScalarField;kwargs...) = HamiltonOperator(LocalPotential(V);kwargs...)
 
 (H::HamiltonOperator)(qs::QuantumState) = H.T*qs + potential_operator(H.V)*qs
 
@@ -515,16 +563,7 @@ Base.adjoint(op::HamiltonOperator) = adjoint(op.T) + adjoint(potential_operator(
 Base.adjoint(op::ConstantTimesOperator) = conj(op.a) * adjoint(op.op)
 Base.adjoint(op::OperatorSum) = adjoint(op.op1) + adjoint(op.op2)
 Base.adjoint(op::OperatorProduct) = adjoint(op.op2) * adjoint(op.op1)
-function Base.adjoint(op::ScalarOperator)
-    grid = get_elementgrid(op)
-    if grid isa ElementGridArray && !uses_diagonal_mass(grid)
-        throw(ArgumentError("collocation adjoint is unavailable in the exact Lobatto metric; use LocalPotential for projected multiplication"))
-    end
-    return map(conj,op)
-end
-
-
-
+Base.adjoint(op::VectorOperator) = VectorOperator(adjoint.(op.operators))
 
 struct HamiltonOperatorMagneticField{T,TU,TV,TA,Tq} <: AbstractHamiltonOperator
     T::HamiltonOperatorFreeParticle{T, TU}
@@ -563,7 +602,7 @@ function (H::HamiltonOperatorMagneticField)(ψ::QuantumState)
 end
 
 
-momentum_operator(so::ScalarOperator) = momentum_operator(get_elementgrid(so))
+momentum_operator(op::GridFixedOperator) = momentum_operator(get_elementgrid(op))
 momentum_operator(H::HamiltonOperator) = momentum_operator(H.V)
 
 function momentum_operator(H::HamiltonOperatorMagneticField)

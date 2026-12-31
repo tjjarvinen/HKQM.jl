@@ -151,7 +151,7 @@ end
         @test (vs*χ).psi ≈ ((V*χ)+(LocalPotential(source;quadrature=16)*χ)).psi
         vs_ev = LocalPotential(local_fields(v,source);quadrature=16,unit=u"eV")
         @test uconvert(u"hartree",vs_ev*χ).psi ≈ (vs*χ).psi
-        represented = LocalPotential(ScalarOperator(grid,map(r -> v((r .* u)...),grid);unit=u"hartree"))
+        represented = LocalPotential(ScalarField(grid,map(r -> v((r .* u)...),grid);unit=u"hartree"))
         xval = ustrip(u"hartree",braket(ψ,V,ψ))
         discrete = ustrip(u"hartree",braket(ψ,represented,ψ))
         if metric === :exact

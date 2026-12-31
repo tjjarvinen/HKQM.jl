@@ -4,26 +4,42 @@ mutable struct QuantumState{TA,T,N}
     elementgrid::AbstractElementGrid
     psi::TA
     unit::Unitful.FreeUnits
-    function QuantumState(aeg::AbstractElementGrid{Taeg, N}, ψ::AbstractArray{T,N}, unit::Unitful.FreeUnits=NoUnits) where {T,N,Taeg}
-        @assert size(aeg) == size(ψ)
+    function QuantumState(aeg::AbstractElementGrid, ψ::AbstractArray{T,N}, unit::Unitful.FreeUnits=NoUnits) where {T,N}
+        size(aeg) == size(ψ) || throw(DimensionMismatch("state coefficients must match the grid shape"))
         aeg isa ElementGridArray && check_backend(aeg.weights,ψ)
         new{typeof(ψ), T, N}(aeg, ψ, unit)
     end
 end
 
-function Base.show(io::IO, ::MIME"text/plain", ::QuantumState{TA,T,N}) where {TA,T,N}
-    print(io, "Quantum state $N dimensions")
+function Base.show(io::IO,qs::QuantumState)
+    print(io,"QuantumState(",join(size(qs)," × "),"; ",eltype(qs),", ",unit(qs),")")
 end
 
-function Base.show(io::IO, ::QuantumState{TA,T,N}) where {TA,T,N}
-    print(io, "Quantum state $N dimensions")
+function Base.show(io::IO,::MIME"text/plain",qs::QuantumState)
+    show(io,qs)
+    print(io," on ")
+    show(io,get_elementgrid(qs))
 end
-Base.size(qs::QuantumState) = size(qs.psi)
+
+Base.size(qs::QuantumState,args...) = size(qs.psi,args...)
+Base.axes(qs::QuantumState,args...) = axes(qs.psi,args...)
+Base.firstindex(qs::QuantumState,args...) = firstindex(qs.psi,args...)
+Base.lastindex(qs::QuantumState,args...) = lastindex(qs.psi,args...)
+Base.eltype(qs::QuantumState) = eltype(qs.psi)
+get_values(qs::QuantumState) = qs.psi
+
+QuantumState(grid::AbstractElementGrid,f;unit=NoUnits) =
+    QuantumState(grid,sample_grid(r -> potential_value(f(r...),unit),grid),unit)
+
+function QuantumState(grid::ElementGridArray,state::QuantumState)
+    return QuantumState(grid,transfer_coefficients(grid,get_elementgrid(state),get_values(state)),unit(state))
+end
 
 Base.getindex(qs::QuantumState, ind...) = qs.psi[ind...]
 Base.setindex!(qs::QuantumState, X, ind...) = Base.setindex!(qs.psi, X, ind...)
 
-Base.similar(qs::QuantumState) = QuantumState(qs.elementgrid, similar(qs.psi), qs.unit)
+Base.similar(qs::QuantumState,::Type{T}=eltype(qs)) where T =
+    QuantumState(qs.elementgrid,similar(qs.psi,T),qs.unit)
 
 ## Unitfull 
 Unitful.unit(qs::QuantumState) = qs.unit
@@ -41,16 +57,56 @@ end
 get_elementgrid(qs::QuantumState) = qs.elementgrid
 
 
-function compatible_grid(a::ElementGridArray, b::ElementGridArray)
+equivalent_basis(a,b) = a === b
+
+function equivalent_basis(a::ElementGridArray,b::ElementGridArray)
     a === b && return true
     return size(a) == size(b) && unit(a) == unit(b) && a.mass_matrix === b.mass_matrix &&
-        get_backend(a.weights) == get_backend(b.weights) &&
-        all(zip(a.elements, b.elements)) do (x,y)
-            typeof(x) === typeof(y) && length(x.elements) == length(y.elements) &&
+        all(zip(a.elements,b.elements)) do (x,y)
+            (x isa ElementGridVectorLobatto) == (y isa ElementGridVectorLobatto) &&
+            length(x.elements) == length(y.elements) &&
                 all(zip(x.elements,y.elements)) do (e,f)
                     length(e) == length(f) && element_bounds(e) == element_bounds(f)
                 end
         end
+end
+
+function compatible_storage(a,b)
+    try
+        check_backend(a,b)
+        return true
+    catch err
+        err isa ArgumentError || rethrow()
+        return false
+    end
+end
+
+function compatible_grid(a::ElementGridArray,b::ElementGridArray)
+    a === b && return true
+    return equivalent_basis(a,b) && eltype(a.weights) === eltype(b.weights) &&
+           compatible_storage(a.weights,b.weights)
+end
+
+coefficient_type_for(::Type{T},_) where T = T
+coefficient_type_for(::Type{<:AbstractFloat},::Type{R}) where R = R
+coefficient_type_for(::Type{Complex{T}},R) where T = Complex{coefficient_type_for(T,R)}
+coefficient_type_for(::Type{ForwardDiff.Dual{Tag,T,N}},R) where {Tag,T,N} =
+    ForwardDiff.Dual{Tag,coefficient_type_for(T,R),N}
+
+function transfer_coefficients(grid,source_grid,values)
+    equivalent_basis(grid,source_grid) ||
+        throw(ArgumentError("conversion requires equivalent grid geometry, layout and mass metric"))
+    old,new = eltype(source_grid.weights),eltype(grid.weights)
+    T = old === new ? eltype(values) : coefficient_type_for(eltype(values),new)
+    out = similar(grid,T)
+    if compatible_storage(out,values)
+        out .= values
+    else
+        # Device-to-host and cross-vendor transfer are explicit I/O boundaries.
+        host = values isa Array ? values : Array(values)
+        copyto!(out,eltype(host) === T ? host : T.(host))
+    end
+    return out
 end
 
 compatible_grid(a, b) = a === b

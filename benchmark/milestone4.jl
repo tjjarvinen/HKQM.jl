@@ -242,7 +242,7 @@ function m4_density!(row,grid,result)
     lo = [ustrip(u"bohr",last(element_bounds(first(axis.elements)))) for axis in grid.elements]
     hi = [ustrip(u"bohr",first(element_bounds(last(axis.elements)))) for axis in grid.elements]
     in_outer(x,y,z) = any(i -> (x,y,z)[i] <= lo[i] || (x,y,z)[i] >= hi[i],1:3)
-    outer = LocalPotential((x,y,z) -> in_outer(x,y,z) ? 1 : 0;unit=NoUnits)
+    outer = ScalarOperator((x,y,z) -> in_outer(x,y,z) ? 1 : 0)
     population = sum(real(braket(ψ,ψ)) for ψ in orbitals)
     row["electron_integral"] = orth*population
     row["boundary_fraction"] = sum(real(braket(ψ,outer,ψ)) for ψ in orbitals)/population

@@ -64,7 +64,7 @@ end
 
 """
     rhf(h, initial_states; strategy=:orbital_residual, maxiter=200,
-        energy_tol=1e-8, overlap_tol=1e-6, residual_tol=1e-6,
+        energy_tol=1e-8, subspace_tol=1e-6, residual_tol=1e-6,
         shift=-1, damping=1, inner_options=(;), verbosity=1, ...)
 
 Solve for a closed shell with two electrons per supplied spatial orbital.
@@ -75,16 +75,19 @@ criterion. The nested strategy forwards `inner_options` to `eigensolve`;
 an inexact inner solution can be accepted with `allow_inexact_inner=true`.
 `exterior_energy` is the reference for the final occupied binding check.
 """
-rhf(h::LocalHamiltonian,states;kwargs...) = restricted_scf(h,states,nothing,nothing;kwargs...)
+rhf(h::LocalHamiltonian,states;kwargs...) = scf_with_states(h,states,nothing;kwargs...)
 
 function restricted_scf(h,states,initialization,functional;strategy::Symbol=:orbital_residual,
-                        maxiter::Int=200,energy_tol=1e-8,overlap_tol=1e-6,residual_tol=1e-6,
+                        maxiter::Int=200,energy_tol=1e-8,subspace_tol=missing,overlap_tol=missing,residual_tol=1e-6,
                         shift=-1,damping=1,inner_options=(;),allow_inexact_inner=false,
                         exterior_energy=h isa MagneticHamiltonian ? nothing : 0,verbosity::Int=1,io::IO=stderr,
-                        xc_quadrature=nothing,xc_batch_size=1,kwargs...)
+                        xc_quadrature=nothing,xc_batch_size=1,xc_library=nothing,kwargs...)
     start = time_ns()
     method = isnothing(functional) ? "RHF" : "DFT"
-    isnothing(functional) || check_dft_interaction(kwargs)
+    if !isnothing(functional)
+        check_dft_interaction(kwargs)
+        functional = resolve_xc(functional,get_elementgrid(first(states));xc_library)
+    end
     maxiter >= 0 || throw(ArgumentError("maxiter must be nonnegative"))
     strategy in (:orbital_residual,:nested_scf) || throw(ArgumentError("unknown $method strategy"))
     0 <= verbosity <= 2 || throw(ArgumentError("verbosity must be 0, 1 or 2"))
@@ -104,7 +107,8 @@ function restricted_scf(h,states,initialization,functional;strategy::Symbol=:orb
     isfinite(μ) && μ < 0 && isfinite(η) && η > 0 ||
         throw(ArgumentError("require a finite negative shift, positive damping"))
     etol = isnothing(energy_tol) ? nothing : energy_parameter(energy_tol,R)
-    stol = isnothing(overlap_tol) ? nothing : R(overlap_tol)
+    tolerance = subspace_tolerance(subspace_tol,overlap_tol,1e-6)
+    stol = isnothing(tolerance) ? nothing : R(tolerance)
     rtol = isnothing(residual_tol) ? nothing : energy_parameter(residual_tol,R)
     all(x -> isnothing(x) || (isfinite(x) && x >= 0),(etol,stol,rtol)) ||
         throw(ArgumentError("tolerances must be finite and nonnegative"))
@@ -112,10 +116,11 @@ function restricted_scf(h,states,initialization,functional;strategy::Symbol=:orb
     isfinite(a) && a > 0 && isfinite(-μ/a) ||
         throw(ArgumentError("kinetic coefficient or Helmholtz wavenumber is out of range"))
 
-    inner = merge((; maxiter=200,energy_tol=nothing,overlap_tol=nothing,
+    inner = merge((; maxiter=200,energy_tol=nothing,
                    residual_tol=R === Float32 ? 3f-5 : 1e-7, shift,damping),inner_options,
                   (; kinetic=h.T,tail_correction=K.tail_correction,update=:residual,
                      verbosity=verbosity == 2 ? 2 : 0,io))
+    inner = default_subspace_tol(inner,nothing)
     # The fixed-Fock inner solve uses the chosen exterior reference only at
     # outer termination. The Milestone 2 inner status assumes a zero exterior.
     history = NamedTuple[]
@@ -240,16 +245,22 @@ function restricted_scf(h,states,initialization,functional;strategy::Symbol=:orb
     diagnostics = (; strategy,orthogonality,electrons=current.electrons,skew=skew*HARTREE,
         residuals=residuals .* HARTREE,residual=LinearAlgebra.norm(residuals)*HARTREE,
         initialization,inner_history,fock_seconds,inner_seconds,diagnostic_calls,
+        restart=(; hamiltonian=snapshot_hamiltonian(h,V),shift=μ,damping=η,
+                    interaction_scale=K.interaction,tail_correction=K.tail_correction,
+                    K.product_options,xc_quadrature,xc_batch_size,
+                    xc_config=isnothing(functional) ? nothing : functional_config(functional)),
         applications=rhf_application_counts(K,helmholtz,inner_helmholtz),
         state_bytes=sizeof(eltype(ws.action))*length(grid)*length(block),
-        workspace_bytes=8*sizeof(eltype(ws.action))*length(grid)+ws.product.bytes+ws.external.bytes,
+        workspace_bytes=(6+length(ws.tensor))*sizeof(eltype(ws.action))*length(grid)+
+                        ws.product.bytes+(isnothing(ws.external) ? 0 : ws.external.bytes),
         seconds=(time_ns()-start)/1e9)
     verbosity >= 1 && println(io,method," finished after ",iterations," sweeps (",status,")")
     occupied = SlaterDeterminant(K.occupied,Val(:orthonormal))
     args = (occupied,spectrum.values .* HARTREE,energy,status === :converged,
             status,iterations,history,diagnostics)
     isnothing(functional) && return RHFResult(args...)
-    metadata = merge(xc_metadata(functional),(; mass_matrix=grid.mass_matrix,
+    metadata = merge(xc_metadata(functional),(; mode=xc_execution_mode(functional,grid.weights),
+                     backend=storage_type(grid.weights),mass_matrix=grid.mass_matrix,
                      xc_quadrature,calculation_type=R))
     return DFTResult(args...,metadata)
 end
@@ -275,54 +286,97 @@ function rhf_initial_states(grid,n,width,::Type{T}) where T
 end
 
 """
-    rhf(h, n_electrons; grid, initial=:noninteracting, seeds=nothing,
+    rhf(h, n_electrons; grid, initial_states=nothing, initialization,
         seed_width=0.2, initialization_options=(;), ...)
 
 Obtain the initial occupied block from a one-electron solve. The default
 localized Gaussian envelope has width `seed_width` times the box length
-on each axis and is multiplied by independent low-degree monomials. Explicit
-`seeds` can select an accessible subspace. Initialization failures raise an
-error with the one-electron solver status.
+on each axis and is multiplied by independent low-degree monomials.
+An explicit compatible block or result starts directly by default.
+Use `initialization=:noninteracting` to prepare those orbitals in the
+one-electron Hamiltonian first. Initialization failures report the
+one-electron solver status.
 """
 rhf(h::LocalHamiltonian,n_electrons::Integer;kwargs...) =
     initialized_scf(h,n_electrons,nothing;kwargs...)
 
-function initialized_scf(h,n_electrons,functional;grid,initial=:noninteracting,seeds=nothing,
-             seed_width=0.2,initialization_options=(;),strategy::Symbol=:orbital_residual,
-             maxiter::Int=200,energy_tol=1e-8,overlap_tol=1e-6,residual_tol=1e-6,
-             shift=-1,damping=1,inner_options=(;),allow_inexact_inner=false,
-             exterior_energy=h isa MagneticHamiltonian ? nothing : 0,verbosity::Int=1,io::IO=stderr,kwargs...)
-    method = isnothing(functional) ? "RHF" : "DFT"
-    n_electrons > 0 && iseven(n_electrons) ||
-        throw(ArgumentError("$method requires a positive even electron count"))
-    initial === :noninteracting || throw(ArgumentError("unknown $method initialization"))
-    n = n_electrons÷2
+function bind_seed_grid(grid,states)
+    source_grid = check_initial_states(states)
+    check_grid(grid,source_grid)
+    source_grid === grid && return states
+    # The layout is equivalent, but the explicit grid may use different
+    # Green quadrature. The solver copies these coefficients before updates.
+    return [QuantumState(grid,get_values(s),unit(s)) for s in states]
+end
+
+function solver_seeds(grid,n,initial_states,seed_width)
     require_lobatto(grid)
-    n <= length(grid) || throw(ArgumentError("too many occupied orbitals for the grid"))
     isfinite(seed_width) && seed_width > 0 || throw(ArgumentError("seed_width must be positive"))
+    R = eltype(grid.weights)
+    states = isnothing(initial_states) ? rhf_initial_states(grid,n,R(seed_width),R) :
+             state_block(initial_states)
+    length(states) == n || throw(ArgumentError("provide $n trial states"))
+    return bind_seed_grid(grid,states)
+end
+
+default_subspace_tol(options,value) =
+    haskey(options,:subspace_tol) || haskey(options,:overlap_tol) ? options :
+    merge(options,(;subspace_tol=value))
+
+function selected_seeds(initial_states,legacy)
+    !isnothing(initial_states) && !isnothing(legacy) &&
+        throw(ArgumentError("provide initial_states or its legacy alias"))
+    return isnothing(initial_states) ? legacy : initial_states
+end
+
+function initialization_method(initialization,initial,default)
+    !isnothing(initialization) && !isnothing(initial) &&
+        throw(ArgumentError("provide initialization or the initial alias"))
+    method = isnothing(initialization) ? something(initial,default) : initialization
+    method = method === :gaussian ? :direct : method
+    method in (:direct,:noninteracting) || throw(ArgumentError("unknown initialization $method"))
+    return method
+end
+
+function initialized_scf(h,n_electrons,functional;grid,initialization=nothing,initial=nothing,
+                         initial_states=nothing,seeds=nothing,seed_width=0.2,kwargs...)
+    n_electrons > 0 && iseven(n_electrons) ||
+        throw(ArgumentError("restricted SCF requires a positive even electron count"))
+    n = n_electrons÷2
+    n <= length(grid) || throw(ArgumentError("too many occupied orbitals for the grid"))
+    input = selected_seeds(initial_states,seeds)
+    guesses = solver_seeds(grid,n,input,seed_width)
+    default = isnothing(input) || !isnothing(seeds) ? :noninteracting : :direct
+    preparation = initialization_method(initialization,initial,default)
+    return scf_with_states(h,guesses,functional;initialization=preparation,kwargs...)
+end
+
+function scf_with_states(h,input,functional;initialization=:direct,initialization_options=(;),
+                         shift=-1,damping=1,verbosity::Int=1,io::IO=stderr,
+                         exterior_energy=h isa MagneticHamiltonian ? nothing : 0,kwargs...)
+    states = state_block(input)
+    grid = check_initial_states(states)
+    preparation = initialization_method(initialization,nothing,:direct)
+    options = (;shift,damping,verbosity,io,exterior_energy,kwargs...)
+    preparation === :direct && return restricted_scf(h,states,nothing,functional;options...)
     start = time_ns()
     V = rhf_external(h)
-    initial_h = h isa MagneticHamiltonian ? h : HamiltonOperator(V;m=h.T.m,output_unit=unit(h))
-    R = typeof(real(zero(eltype(grid.weights))))
-    guesses = isnothing(seeds) ? rhf_initial_states(grid,n,R(seed_width),R) : collect(seeds)
-    check_grid(grid,check_initial_states(guesses))
-    length(guesses) == n || throw(ArgumentError("provide one seed per occupied spatial orbital"))
-    options = merge((; shift,damping,energy_tol=nothing,overlap_tol=nothing,
-                     residual_tol=R === Float32 ? 3f-5 : 1e-7,
-                     tail_correction=get(kwargs,:tail_correction,grid.tail_correction)),
-                    initialization_options,(; verbosity=verbosity == 2 ? 2 : 0,io))
-    guess = eigensolve(initial_h,guesses;options...)
+    initial_h = snapshot_hamiltonian(h,V)
+    R = eltype(grid.weights)
+    settings = default_subspace_tol(merge((; shift,damping,energy_tol=nothing,
+                    residual_tol=R === Float32 ? 3f-5 : 1e-7,
+                    tail_correction=get(kwargs,:tail_correction,grid.tail_correction)),
+                    initialization_options,(; verbosity=verbosity == 2 ? 2 : 0,io)),nothing)
+    guess = eigensolve(initial_h,states;settings...)
     bound = all(e -> below_exterior(ustrip(HARTREE,e),exterior_parameter(exterior_energy,R)),guess.energies)
     (guess.converged || guess.status === :unbound_candidates) && bound ||
-        throw(ArgumentError("noninteracting $method initialization failed ($(guess.status))"))
-    initialization = (; status=guess.status,iterations=guess.iterations,energies=guess.energies,
+        throw(ArgumentError("noninteracting initialization failed ($(guess.status))"))
+    report = (; status=guess.status,iterations=guess.iterations,energies=guess.energies,
         helmholtz=guess.diagnostics.helmholtz_applications,
         diagnostic_helmholtz=guess.diagnostics.helmholtz_applications -
                             last(guess.history).helmholtz_applications,
         seconds=(time_ns()-start)/1e9)
-    return restricted_scf(h,guess.states,initialization,functional;strategy,maxiter,energy_tol,overlap_tol,residual_tol,
-                     shift,damping,inner_options,allow_inexact_inner,exterior_energy,verbosity,io,
-                     kwargs...)
+    return restricted_scf(h,guess.states,report,functional;options...)
 end
 
 """
@@ -334,15 +388,13 @@ and bound-state conventions as `rhf`. An explicit initial block carries two
 electrons per orbital. The electron-count form initializes with `eigensolve`.
 """
 dft(h::LocalHamiltonian,states;functional,kwargs...) =
-    restricted_scf(h,states,nothing,resolve_xc(functional);kwargs...)
-
-dft(h::LocalHamiltonian,state::QuantumState;kwargs...) = dft(h,(state,);kwargs...)
+    scf_with_states(h,states,required_functional(functional);kwargs...)
 
 dft(h::LocalHamiltonian,n_electrons::Integer;functional,kwargs...) =
-    initialized_scf(h,n_electrons,resolve_xc(functional);kwargs...)
+    initialized_scf(h,n_electrons,required_functional(functional);kwargs...)
 
-# A single orbital is also an explicit two-electron seed.
-rhf(h::LocalHamiltonian,state::QuantumState;kwargs...) = rhf(h,(state,);kwargs...)
+rhf(potential,states;kwargs...) = rhf(HamiltonOperator(potential),states;kwargs...)
+dft(potential,states;kwargs...) = dft(HamiltonOperator(potential),states;kwargs...)
 
 """
     rhf_accuracy(h, occupied, left, right; kwargs...)

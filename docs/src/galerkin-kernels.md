@@ -6,16 +6,19 @@ the positive Coulomb and Yukawa kernels are respectively ``1/r`` and
 ``\exp(-kr)/r``. In full space, the corresponding output satisfies
 ``-\nabla^2 P f=4\pi f`` or ``(-\nabla^2+k^2)H_k f=4\pi f``.
 
-`apply_poisson!` and `apply_helmholtz!` write the **Galerkin load** into a
-caller-provided array. The arrays have order `(x, y, z)`. The destination must
-represent the promoted calculation type. Call `project_load!` once to convert
-this load to nodal coefficients, or use the allocating `apply_poisson` and
-`apply_helmholtz` methods to do both steps. A grid constructed with
-`mass_matrix=:exact` caches the three one-dimensional mass factorizations for
-Lobatto axes and also accepts `mass_matrix=:lumped` at application time.
-Both projection modes use the quadrature diagonal for Legendre axes. The
-default remains `:lumped`. Quantum-state brackets use the selected mass
-metric and scalar field integrals use the quadrature weights.
+Both allocating and mutating `apply_*` functions return **projected nodal
+coefficients**. Call `poisson_load!` or `helmholtz_load!` when you need the
+unprojected Galerkin load. Arrays are indexed `(x, y, z)`. The destination
+must hold the promoted calculation type and use storage distinct from the
+source. `project_load!` applies the mass inverse in place. Exact mass is
+the default and caches the one-dimensional factors for Lobatto axes.
+Legendre mass is diagonal for both metrics. Set `mass_matrix=:lumped`
+explicitly to use the nodal diagonal Lobatto metric.
+
+`solve_poisson` and `solve_helmholtz` apply the additional factor
+`1/(4π)` to solve `−Δu=f` and `(−Δ+k²)u=f`, respectively. These
+are free-space integral operators over the finite source grid. The Yukawa
+kernel solves the modified Helmholtz equation.
 
 ## Grid and quadrature
 
@@ -43,8 +46,9 @@ p = apply_poisson(grid, f)
 h = apply_helmholtz(grid, f, 1.0u"bohr^-1")
 
 load = similar(f)
-apply_poisson!(load, f, grid.Ttensor...)
+poisson_load!(load, grid, f)
 project_load!(load, grid)
+apply_poisson!(similar(f), grid, f)  # same coefficients as p
 ```
 
 The default uses the segmented 124-point rule shown above, with bounds in
@@ -59,9 +63,9 @@ Stripped values already use native inverse length. The nodal Helmholtz method
 accepts a Unitful inverse length as well.
 
 Set `tail_correction=true` on a grid or a nodal application for the leading
-large-t term. The array overloads `apply_poisson!(load, f, grid)` and
-`apply_helmholtz!(load, f, grid, k)` read the same setting, whereas the
-overloads taking three axis tensors integrate the stored quadrature. A
+large-t term. Both load assembly and projected application use the grid setting unless
+overridden. The low-level methods taking three axis tensors integrate the
+stored quadrature without a grid. A
 corrected load adds π/T² times the **exact** mass action at cutoff T.
 Project the result once. For exact mass the nodal correction is π/T² times
 the source, and lumped Lobatto applies the lumped inverse to the corrected
@@ -81,7 +85,9 @@ agree across all three tensors.
 ## Units and numerical types
 
 The stripped nodal result has units of the source times the square of the
-native coordinate unit. The raw load includes an additional native coordinate
+native coordinate unit. Pass a `ScalarField` to attach those units
+automatically, or use `PoissonOperator()` and `HelmholtzOperator(k)` in
+operator expressions on quantum states. The raw load includes an additional native coordinate
 volume. For example, a unit Gaussian number density in `bohr^-3` produces
 a Coulomb potential in `bohr^-1`. The `QuantumSystem.helmholtz_equation(source,k)`
 wrapper attaches the nodal units to a `QuantumState`. The separate
@@ -89,9 +95,10 @@ Hamiltonian adapter uses the source ``-mV\psi/(2\pi\hbar^2)`` when passing
 the Schrödinger update to the positive Yukawa kernel.
 
 `QuantumSystem.electric_potential` takes signed charge-density coefficients
-per native coordinate volume. Their charge unit is stored on the
-`ScalarOperator`. Dimensionless charge units denote elementary charges.
-The returned operator expresses the potential energy of a positive elementary
+per native coordinate volume. A physical `ScalarField` may carry charge per volume. For legacy inputs,
+a charge unit alone denotes a numerical charge per native volume, and
+dimensionless charge coefficients denote elementary charges. The returned
+field expresses the potential energy of a positive elementary
 test charge in hartrees. Its sign follows the input density. Use `tail_correction` for the optional leading term. The historical
 `correction` keyword remains accepted for compatibility.
 

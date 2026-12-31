@@ -3,18 +3,12 @@ function particle_in_box(ceg, nx::Int, ny::Int, nz::Int)
     @assert nx > 0
     @assert ny > 0
     @assert nz > 0
-    r = position_operator(ceg)
-    Lx = element_size(ceg, 1)
-    Ly = element_size(ceg, 2)
-    Lz = element_size(ceg, 3)
-    T = (eltype∘eltype)(ceg)
-    kx = T( nx * (π/Lx) )
-    ky = T( ny * (π/Ly) )
-    kz = T( nz * (π/Lz) )
-    tmp = sin( kx*(r[1] + T(Lx/2)) ) *
-            sin( ky*(r[2] + T(Ly/2)) ) * sin( kz*(r[3] + T(Lz/2)) )
-    psi = QuantumState(ceg, tmp.vals)
-    return normalize!(psi)
+    u = unit(ceg)
+    low = ntuple(i -> ustrip(u,first(element_bounds(ceg,i))),3)
+    widths = ntuple(i -> ustrip(u,element_size(ceg,i)),3)
+    R = eltype(ceg.weights)
+    k = R(pi) .* (nx,ny,nz) ./ widths
+    return normalize!(QuantumState(ceg,(x,y,z) -> prod(sin.(k .* ((x,y,z) .- low)))))
 end
 
 
@@ -70,10 +64,8 @@ end
 
 
 function gaussian_state(ega, r, alpha)
-    pos = position_operator(ega)
-    r_tmp = pos - r
-    tmp = exp(alpha * (r_tmp ⋅ r_tmp) )
-    ψ = QuantumState(tmp)
-    normalize!(ψ)
-    return ψ
+    u = unit(ega)
+    center = map(x -> x isa Unitful.Length ? ustrip(u,x) : x,r)
+    decay = alpha isa Unitful.AbstractQuantity ? ustrip(u^-2,alpha) : alpha
+    return normalize!(QuantumState(ega,(x,y,z) -> exp(decay*sum(abs2,(x,y,z) .- center))))
 end

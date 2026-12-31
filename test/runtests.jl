@@ -33,8 +33,10 @@ include("test-milestone4.jl")
 include("test-milestone5.jl")
 include("test-milestone6.jl")
 include("test-milestone7.jl")
+include("test-milestone8.jl")
 
 if "--amdgpu" in ARGS || "--cuda" in ARGS
     include("test-milestone6-gpu.jl")
     include("test-milestone7-gpu.jl")
+    include("test-milestone8-gpu.jl")
 end

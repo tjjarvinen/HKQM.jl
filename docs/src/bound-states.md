@@ -11,13 +11,13 @@ using Unitful, UnitfulAtomic
 grid = ElementGridSymmetricBox(16u"bohr", 4, 7; mass_matrix=:exact)
 V = LocalPotential((x,y,z) -> -4exp(-(x*x+y*y+z*z)/3))
 H = HamiltonOperator(V)
-s = QuantumState(grid, map(r -> exp(-sum(abs2,r)/2), grid))
-p = QuantumState(grid, map(r -> r[1]*exp(-sum(abs2,r)/2), grid))
+s = QuantumState(grid, (x,y,z) -> exp(-(x*x+y*y+z*z)/2))
+p = QuantumState(grid, (x,y,z) -> x*exp(-(x*x+y*y+z*z)/2))
 
-result = eigensolve(H, [s,p]; shift=-1.5u"hartree", damping=0.65,
+result = eigensolve(H, 2; grid, initial_states=[s,p], shift=-1.5u"hartree", damping=0.65,
                     rotation=:final, verbosity=0)
-result.energies
-result.states
+orbital_energies(result)
+get_states(result)
 result.status
 result.diagnostics
 result.history
@@ -41,35 +41,36 @@ bound-state convergence.
 grid's length unit. The default potential unit is hartree. Return a
 quantity for explicit units, or supply `unit` when returning stripped
 values. A dimensionless spatial grid uses bohr for the solver's kinetic
-coefficient. On a grid in Å, a potential written in atomic units can use
+coefficient. Use `coordinate_unit` when a callable expects a particular unit. For a
+callable written in bohr and a grid in Å use
 
 ```julia
-b = ustrip(u"bohr", 1.0u"Å")
-V = LocalPotential((x,y,z) -> (-4exp(-b^2*(x*x+y*y+z*z)/3))*u"hartree")
+V = LocalPotential((x,y,z) -> -4exp(-(x*x+y*y+z*z)/3); coordinate_unit=u"bohr")
 ```
 
-A field on the original grid can be wrapped as a potential.
+A `ScalarField` stores nodal data. Its multiplication is pointwise.
+`ScalarOperator` constructs a projected multiplier from either a callable
+or sampled data. `LocalPotential` is the energy-valued constructor.
 
 ```julia
-samples = map(r -> -4exp(-sum(abs2,r)/3), grid)
-Vfield = LocalPotential(ScalarOperator(grid, samples; unit=u"hartree"))
-U = LocalPotential((x,y,z) -> exp(-x*x); unit=NoUnits)
-composed = Vfield * U + HamiltonOperatorFreeParticle()
-ψ = composed * s
+a = ScalarField(grid, (x,y,z) -> x^2; unit=u"hartree")
+b = ScalarField(grid, (x,y,z) -> x+y)
+A, B = ScalarOperator(a), ScalarOperator(b)
+sequential = (A * B) * s
+projected_nodal_product = ScalarOperator(a * b) * s
+direct_callable_product = LocalPotential((x,y,z) -> x^2*(x+y)) * s
+braket(s, A*B, p) ≈ braket((A*B)'*s, p)
 ```
 
-`Vfield * U` applies two projected operators in sequence. For a pointwise
-product, put the product inside a single callable and choose a suitable
-quadrature. Exact projection can make the two constructions differ. The
-older `ScalarOperator` field algebra keeps its nodal arithmetic and
-collocation action. Its adjoint is available for diagonal metrics. `LocalPotential` provides projected operator algebra,
-and `HamiltonOperator` also wraps a directly supplied `ScalarOperator`
-as a local potential. Adjoints of local potentials conjugate their values
-and composition reverses order. General custom operators can implement
-`AbstractOperator{1}` and state application. Their physical adjoint must
-agree with the active mass metric.
+On an exact metric, `M⁻¹ Lₐ M⁻¹ Lᵦ`, `M⁻¹ Lₐᵦ` using
+interpolated nodal products, and projection of the direct callable can
+differ. They coincide on lumped nodal evaluation when the callable and
+fields agree at the nodes. An adjoint conjugates a multiplier and reverses
+the order of composed operators. General custom operators can implement
+`AbstractOperator{1}` and state application, with the adjoint taken in the
+active metric.
 
-The default lumped local operator multiplies nodal values. Exact projection
+Lumped mass multiplies nodal values. Exact mass
 interpolates the state and a numerical potential on each element, forms the
 weighted product, scatters the projected load and applies one separable mass
 inverse. A callable is evaluated at the extended quadrature points. The
@@ -125,7 +126,7 @@ Ritz energy as a common shift. `:orbital` uses separate energies on
 canonical sweeps and the common shift on other sweeps. Values above
 `-shift_floor` fall back to the configured negative shift.
 
-Set `energy_tol`, `overlap_tol` or `residual_tol` to `nothing` to disable
+Set `energy_tol`, `subspace_tol` or `residual_tol` to `nothing` to disable
 that check. All enabled checks must pass. With all three disabled, an
 initial block with all-negative Ritz energies satisfies the stopping rules
 at sweep zero. Energy change is the largest

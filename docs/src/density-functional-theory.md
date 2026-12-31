@@ -147,3 +147,9 @@ performance optimization.
 
 See [Milestone 5 results](milestone5-results.md) for executable examples,
 verification and independent reference data.
+
+Use `kohn_sham_operator(result)` for the frozen generalized Kohn–Sham
+operator of a returned block. The result records the resolved functional
+identifiers, library configuration, XC batch and quadrature settings, and
+the Hamiltonian. For a cross-method restart pass a compatible restricted
+result through `initial_states` and select the new `functional` explicitly.

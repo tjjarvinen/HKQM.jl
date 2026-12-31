@@ -19,8 +19,10 @@ using StaticArrays
 @reexport import LinearAlgebra: dot, cross, normalize!
 
 # Submodule
+include("memory-units.jl")
 include("submodules/HelmholtzKernel/HelmholtzKernel.jl")
 include("submodules/QuantumSystem/QuantumSystem.jl")
+include("visualization.jl")
 include("submodules/ReferenceStates.jl")
 using .ReferenceStates
 

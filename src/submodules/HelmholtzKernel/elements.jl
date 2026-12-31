@@ -386,7 +386,7 @@ bits added for cancellation in the primitive recursion.
 Use `mass_matrix=:exact` to cache exact Lobatto mass factorizations. Legendre
 projection uses the quadrature diagonal for either option.
 """
-struct ElementGridArray{T,TV,TA,N,K,W,M,Q,S,A} <: AbstractElementGrid{SVector{N,T}, N}
+struct ElementGridArray{T,TV,TA,N,K,W,M,Q,S,A,R} <: AbstractElementGrid{SVector{N,T}, N}
     elements::Vector{AbstractElementGrid{T, 1}}
     derivatives::TA
     r::Vector{TV}
@@ -401,13 +401,14 @@ struct ElementGridArray{T,TV,TA,N,K,W,M,Q,S,A} <: AbstractElementGrid{SVector{N,
     construction_precision::Int
     auxiliary_bounds::Q
     auxiliary_counts::Union{Nothing,Vector{Int}}
+    auxiliary_rule::R
 end
 
 function ElementGridArray(grids::AbstractElementGrid{T,1}...; array_type=Array,
                           tgrid=nothing, tail_correction::Bool=false,
                           kernel_type::Type{<:AbstractFloat}=T,
                           precision::Int=256, ntasks::Int=Threads.nthreads(),
-                          mass_matrix::Symbol=:lumped) where T
+                          mass_matrix::Symbol=:exact) where T
     isempty(grids) && throw(ArgumentError("at least one spatial axis is required"))
     mass_matrix in (:lumped, :exact) ||
         throw(ArgumentError("mass_matrix must be :lumped or :exact"))
@@ -417,7 +418,8 @@ function ElementGridArray(grids::AbstractElementGrid{T,1}...; array_type=Array,
     axis_weights = cached_axes(get_weight,grids)
     w = build_weight_tensor(axis_weights...)
     r = [collect(g) for g in grids]
-    quadrature = native_auxiliary(isnothing(tgrid) ? default_auxiliary_grid(T, u) : tgrid, u)
+    rule = isnothing(tgrid) ? nothing : auxiliary_rule(tgrid)
+    quadrature = native_auxiliary(isnothing(rule) ? default_auxiliary_grid(T,u) : rule,u)
     tail_correction && isnothing(quadrature.bounds) &&
         throw(ArgumentError("tail correction requires an auxiliary cutoff"))
     cache = IdDict()
@@ -433,48 +435,67 @@ function ElementGridArray(grids::AbstractElementGrid{T,1}...; array_type=Array,
     counts = isnothing(quadrature.counts) ? nothing : copy(quadrature.counts)
     grid = grid_with_storage(collect(AbstractElementGrid{T,1},grids),d,r,w,axis_weights,tensors,
                              mass_matrix,factors,exact_mass,stiffness,tail_correction,
-                             precision,bounds,counts)
+                             precision,bounds,counts,rule)
     return array_type === Array ? grid : ElementGridArray(grid;array_type)
 end
 
 function grid_with_storage(elements::Vector{AbstractElementGrid{T,1}},d,r,w,axis_weights,tensors,
-                           metric,factors,exact_mass,stiffness,tail,precision,bounds,counts) where T
+                           metric,factors,exact_mass,stiffness,tail,precision,bounds,counts,rule) where T
     return ElementGridArray{T,eltype(r),typeof(d),length(elements),typeof(first(tensors)),
-                            typeof(w),typeof(factors),typeof(bounds),typeof(exact_mass),typeof(stiffness)}(
-        elements,d,r,w,axis_weights,tensors,metric,factors,exact_mass,stiffness,tail,precision,bounds,counts)
+                            typeof(w),typeof(factors),typeof(bounds),typeof(exact_mass),typeof(stiffness),typeof(rule)}(
+        elements,d,r,w,axis_weights,tensors,metric,factors,exact_mass,stiffness,tail,precision,bounds,counts,rule)
 end
 
 """
     ElementGridArray(host_grid; array_type)
 
-Upload the existing numerical factors of a host grid, retaining its
-coordinates and auxiliary quadrature on the host. This separates device
-setup from high-precision kernel construction.
+Transfer the existing numerical factors between storage types, retaining
+coordinates and auxiliary quadrature metadata on the host.
 """
 function ElementGridArray(grid::ElementGridArray;array_type)
-    on_cpu(grid.weights) || throw(ArgumentError("storage setup expects a host grid"))
-    array_type === Array && return grid
+    array_type === Array && grid.weights isa Array && return grid
     axes = Tuple(grid.elements)
     d = cached_axes((_,m) -> array_type(m),axes,grid.derivatives)
     weights = cached_axes((_,w) -> array_type(w),axes,grid.axis_weights)
-    w = build_weight_tensor(weights...)
+    w = array_type(grid.weights)
     tensors = cached_axes(axes,grid.Ttensor) do _, K
         KernelTensor1D(K.nodes,K.weights,array_type(K.Tmat))
     end
-    exact_mass = cached_axes((_,m) -> store_axis(array_type,m),axes,grid.exact_mass)
-    stiffness = cached_axes((_,m) -> store_axis(array_type,m),axes,grid.stiffness)
+    transfer(matrix) = array_type(matrix isa Diagonal || matrix isa Symmetric ? Matrix(matrix) : matrix)
+    exact_mass = cached_axes((_,m) -> isnothing(m) ? nothing : transfer(m),axes,grid.exact_mass)
+    stiffness = cached_axes((_,m) -> isnothing(m) ? nothing : transfer(m),axes,grid.stiffness)
     factors = if isnothing(grid.mass_factors)
         nothing
-    elseif on_cpu(w)
-        grid.mass_factors
     else
         cached_axes(axes,grid.mass_factors) do _,f
-            f isa AbstractVector ? array_type(f) : DeviceMassFactor(array_type(Matrix(f.U)))
+            f isa AbstractVector && return array_type(f)
+            f isa Cholesky && on_cpu(w) && return f
+            upper = array_type(f isa DeviceMassFactor ? f.upper : Matrix(f.U))
+            return on_cpu(w) ? Cholesky(upper,'U',0) : DeviceMassFactor(upper)
         end
     end
     return grid_with_storage(grid.elements,d,grid.r,w,weights,tensors,grid.mass_matrix,
                              factors,exact_mass,stiffness,grid.tail_correction,
-                             grid.construction_precision,grid.auxiliary_bounds,grid.auxiliary_counts)
+                             grid.construction_precision,grid.auxiliary_bounds,grid.auxiliary_counts,
+                             grid.auxiliary_rule)
+end
+
+storage_type(array) = Base.typename(typeof(array)).wrapper
+
+function ElementGridArray(::Type{T},grid::ElementGridArray; array_type=storage_type(grid.weights),
+                          kernel_type=nothing,ntasks=Threads.nthreads()) where {T<:AbstractFloat}
+    old_type = eltype(grid.weights)
+    old_kernel_type = eltype(first(grid.Ttensor).Tmat)
+    isnothing(kernel_type) && (kernel_type = old_kernel_type === old_type ? T : old_kernel_type)
+    if T === old_type && kernel_type === eltype(first(grid.Ttensor).Tmat)
+        return ElementGridArray(grid;array_type)
+    end
+    axes = cached_axes(g -> convert_variable_type(T,g),Tuple(grid.elements))
+    rule = grid.auxiliary_rule
+    isnothing(rule) || (rule = convert_auxiliary(T,rule))
+    return ElementGridArray(axes...;array_type,tgrid=rule,kernel_type,ntasks,
+        mass_matrix=grid.mass_matrix,tail_correction=grid.tail_correction,
+        precision=grid.construction_precision)
 end
 
 # functions needed to build weight
@@ -530,14 +551,21 @@ end
     return Meta.parse(s)
 end
 
-function Base.show(io::IO, ::MIME"text/plain", ega::ElementGridArray)
-    s = size(ega)
-    print(io, "ElementGridArray of size = $(s)")
+function Base.show(io::IO, grid::ElementGridArray)
+    print(io,"ElementGridArray(",join(size(grid)," × "),"; ",eltype(grid.weights),
+          ", ",storage_type(grid.weights),", ",grid.mass_matrix," mass)")
 end
 
-function Base.show(io::IO, ega::ElementGridArray)
-    s = size(ega)
-    print(io, "ElementGridArray of size = $(s)")
+function Base.show(io::IO, ::MIME"text/plain", grid::ElementGridArray)
+    show(io,grid)
+    for (i,axis) in enumerate(grid.elements)
+        counts = unique(length.(axis.elements))
+        print(io,"\n  Axis ",i," ",element_bounds(axis)," — ",length(axis.elements),
+              " elements, ",counts," local nodes, degree ",counts .- 1,
+              ", ",length(axis)," unique nodes")
+    end
+    print(io,"\n  Auxiliary nodes ",length(first(grid.Ttensor).nodes),
+          ", kernel precision ",grid.construction_precision," bits, tail correction ",grid.tail_correction)
 end
 
 get_elementgrid(ega::ElementGridArray, i::Integer) = ega.elements[i]
@@ -581,16 +609,33 @@ end
 
 # Ease of use constructors
 
-function ElementGridSymmetricBox(T, a, ne::Int, ngp::Int; kwargs...)
-    ev = ElementVector( range(-a/2, stop=a/2; length=ne+1)... )
-    ego = ElementGridVectorLobatto(T, ev, ngp)
-    return ElementGridArray(ego, ego, ego; kwargs...)
+function axis_counts(counts,minimum,name)
+    values = counts isa Integer ? (counts,counts,counts) : Tuple(counts)
+    length(values) == 3 && all(v -> v isa Integer && v >= minimum,values) ||
+        throw(ArgumentError("$name must be an integer or three integers ≥ $minimum"))
+    return Int.(values)
 end
 
-
-function ElementGridSymmetricBox(a, ne::Int, ngp::Int; kwargs...)
-    return ElementGridSymmetricBox(Float64, a, ne, ngp; kwargs...)
+function ElementGridSymmetricBox(T::Type{<:AbstractFloat}, a;
+                                 nelements=4, npoints=9, kwargs...)
+    isfinite(a) && a > zero(a) || throw(ArgumentError("box side length must be finite and positive"))
+    ne = axis_counts(nelements,1,"nelements")
+    np = axis_counts(npoints,2,"npoints")
+    cache = Dict{Tuple{Int,Int},AbstractElementGrid{T,1}}()
+    axes = map(ne,np) do i,n
+        get!(cache,(i,n)) do
+            ev = ElementVector(range(-a/2, a/2; length=i+1)...)
+            ElementGridVectorLobatto(T,ev,n)
+        end
+    end
+    return ElementGridArray(axes...;kwargs...)
 end
+
+ElementGridSymmetricBox(a;kwargs...) = ElementGridSymmetricBox(Float64,a;kwargs...)
+ElementGridSymmetricBox(T,a,ne::Int,np::Int;kwargs...) =
+    ElementGridSymmetricBox(T,a;nelements=ne,npoints=np,kwargs...)
+ElementGridSymmetricBox(a,ne::Int,np::Int;kwargs...) =
+    ElementGridSymmetricBox(Float64,a,ne,np;kwargs...)
 
 ##
 
