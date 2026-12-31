@@ -24,6 +24,7 @@ module QuantumSystem
     import Libxc
     import ForwardDiff
     using ..HelmholtzKernel
+    import ..HelmholtzKernel: get_elementgrid
     using ..HelmholtzKernel: storage_type, tensor_scratch_count
     using ..HKQM: MiB, workspace_limit
 
