@@ -120,6 +120,10 @@ end
     @test get_values(fock_operator(hf)*ψ) ≈ get_values(fock_operator(h,hf.occupied)*ψ)
     rerun = rhf(h,2;grid,initial_states=hf,common...)
     @test electronic_energy(rerun) ≈ electronic_energy(hf)
+    alternate = ElementGridArray(grid.elements...;tgrid=AuxiliaryGrid([.4],[.3]))
+    rebound = rhf(h,2;grid=alternate,initial_states=hf,common...)
+    @test get_elementgrid(rebound) === alternate
+    @test get_elementgrid(eigensolve(h,1;grid=alternate,initial_states=eig,common...)) === alternate
     ks = dft(h,2;grid,initial_states=rerun,common...,functional=:pbe,xc_batch_size=2)
     @test ks.functional.mode === :cpu
     @test get_values(kohn_sham_operator(ks)*ψ) ≈

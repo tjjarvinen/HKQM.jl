@@ -64,7 +64,7 @@ end
 
 """
     rhf(h, initial_states; strategy=:orbital_residual, maxiter=200,
-        energy_tol=1e-8, overlap_tol=1e-6, residual_tol=1e-6,
+        energy_tol=1e-8, subspace_tol=1e-6, residual_tol=1e-6,
         shift=-1, damping=1, inner_options=(;), verbosity=1, ...)
 
 Solve for a closed shell with two electrons per supplied spatial orbital.
@@ -286,17 +286,28 @@ function rhf_initial_states(grid,n,width,::Type{T}) where T
 end
 
 """
-    rhf(h, n_electrons; grid, initial=:noninteracting, seeds=nothing,
+    rhf(h, n_electrons; grid, initial_states=nothing, initialization,
         seed_width=0.2, initialization_options=(;), ...)
 
 Obtain the initial occupied block from a one-electron solve. The default
 localized Gaussian envelope has width `seed_width` times the box length
-on each axis and is multiplied by independent low-degree monomials. Explicit
-`seeds` can select an accessible subspace. Initialization failures raise an
-error with the one-electron solver status.
+on each axis and is multiplied by independent low-degree monomials.
+An explicit compatible block or result starts directly by default.
+Use `initialization=:noninteracting` to prepare those orbitals in the
+one-electron Hamiltonian first. Initialization failures report the
+one-electron solver status.
 """
 rhf(h::LocalHamiltonian,n_electrons::Integer;kwargs...) =
     initialized_scf(h,n_electrons,nothing;kwargs...)
+
+function bind_seed_grid(grid,states)
+    source_grid = check_initial_states(states)
+    check_grid(grid,source_grid)
+    source_grid === grid && return states
+    # The layout is equivalent, but the explicit grid may use different
+    # Green quadrature. The solver copies these coefficients before updates.
+    return [QuantumState(grid,get_values(s),unit(s)) for s in states]
+end
 
 function solver_seeds(grid,n,initial_states,seed_width)
     require_lobatto(grid)
@@ -304,9 +315,8 @@ function solver_seeds(grid,n,initial_states,seed_width)
     R = eltype(grid.weights)
     states = isnothing(initial_states) ? rhf_initial_states(grid,n,R(seed_width),R) :
              state_block(initial_states)
-    check_grid(grid,check_initial_states(states))
     length(states) == n || throw(ArgumentError("provide $n trial states"))
-    return states
+    return bind_seed_grid(grid,states)
 end
 
 default_subspace_tol(options,value) =

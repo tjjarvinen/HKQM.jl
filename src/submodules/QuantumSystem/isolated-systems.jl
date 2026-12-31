@@ -246,7 +246,7 @@ function solve_isolated(v,configuration,grid;initial_orbitals=nothing,initial_st
     seeds = isnothing(input) ? gaussian_orbitals(grid,atomic_seed_terms(v.nuclei,n,eltype(grid.weights))) :
             state_block(input)
     length(seeds) == n || throw(ArgumentError("provide $n occupied trial orbitals"))
-    check_grid(grid,check_initial_states(seeds))
+    seeds = bind_seed_grid(grid,seeds)
     solver = if one_electron
         eigensolve(H,seeds;kwargs...)
     else

@@ -300,7 +300,7 @@ criteria_met(tol,value) = isnothing(tol) || (!isnothing(value) && value <= tol)
 
 """
     eigensolve(H, initial_states; maxiter=200, energy_tol=1e-8,
-               overlap_tol=1e-6, residual_tol=1e-6, rotation=:final,
+               subspace_tol=1e-6, residual_tol=1e-6, rotation=:final,
                shift_strategy=:fixed, shift=-1, update=:residual, verbosity=1)
 
 Find one candidate per initial state without mutating the inputs.
