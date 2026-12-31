@@ -101,6 +101,9 @@ get_values(so::ScalarField) = so.vals
 
 get_elementgrid(field::ScalarField) = field.elementgrid
 Base.size(field::ScalarField,args...) = size(field.vals,args...)
+Base.axes(field::ScalarField,args...) = axes(field.vals,args...)
+Base.firstindex(field::ScalarField,args...) = firstindex(field.vals,args...)
+Base.lastindex(field::ScalarField,args...) = lastindex(field.vals,args...)
 Base.eltype(field::ScalarField) = eltype(field.vals)
 Base.getindex(field::ScalarField,inds...) = getindex(field.vals,inds...)
 Unitful.unit(field::ScalarField) = field.unit

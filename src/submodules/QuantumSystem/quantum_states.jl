@@ -22,6 +22,9 @@ function Base.show(io::IO,::MIME"text/plain",qs::QuantumState)
 end
 
 Base.size(qs::QuantumState,args...) = size(qs.psi,args...)
+Base.axes(qs::QuantumState,args...) = axes(qs.psi,args...)
+Base.firstindex(qs::QuantumState,args...) = firstindex(qs.psi,args...)
+Base.lastindex(qs::QuantumState,args...) = lastindex(qs.psi,args...)
 Base.eltype(qs::QuantumState) = eltype(qs.psi)
 get_values(qs::QuantumState) = qs.psi
 
