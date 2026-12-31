@@ -17,8 +17,7 @@ seed = gaussian_orbitals(grid, (CartesianGaussian((0,0,0), 1.0),))
 options = (; shift=-5, damping=.7, residual_tol=1e-8, maxiter=500)
 ref = rhf(h, seed; options...)
 B = (0u"T", 0u"T", 100u"T")
-A = uniform_vector_potential(B; origin=(0,0,0))
-magnetic = MagneticHamiltonian(h, grid, A)
+magnetic = MagneticHamiltonian(h, grid; magnetic_field=B, origin=(0,0,0))
 finite = rhf(magnetic, ref.occupied; options...)
 j = current_density(magnetic, finite)
 moment = orbital_magnetic_moment(j)
@@ -27,7 +26,7 @@ moment = orbital_magnetic_moment(j)
 The example uses a Gaussian attraction well. For this grid the local potential
 receives native coordinates in bohr. `MagneticHamiltonian` always passes bohr
 to vector-potential callables, independently of grid units. It also accepts
-a tuple of three real grid-shaped arrays or three compatible scalar operators.
+a compatible `VectorField`, or a tuple of three real grid-shaped arrays or scalar fields.
 Numeric vector-potential coefficients are measured in `ATOMIC_VECTOR_POTENTIAL`
 (ℏ/(e a₀)). Equivalent Unitful quantities, such as T⋅m, are accepted.
 `uniform_vector_potential` implements **A = B × (r − origin) / 2**.
@@ -62,11 +61,11 @@ solves default to reporting finite-box convergence unless an explicit
 ## Fixed-iteration derivatives
 
 ```julia
-response = uniform_magnetic_response(h, ref; direction=(0,0,1),
+response = uniform_magnetic_response(ref; direction=(0,0,1),
     iterations=40, shift=-5, damping=.7)
 jBz = current_response(response)
 column = magnetizability(response)
-for r in cartesian_magnetic_response(h, ref; iterations=40, shift=-5, damping=.7)
+for r in cartesian_magnetic_response(ref; iterations=40, shift=-5, damping=.7)
     println(magnetizability(r))
 end
 ```
@@ -86,7 +85,9 @@ at **λ₀**. Converge the finite-field solution first for nonzero references.
 Set `parameter_scale` to the physical size of one unit of the numeric
 parameter when appropriate. For DFT pass the same `functional` object or
 configuration used in the converged run. Also pass any nondefault product
-or XC quadrature, interaction or tail-correction settings. For a law with
+or XC quadrature, interaction or tail-correction settings when using
+the explicit Hamiltonian form. The result-only overload recovers those
+settings and the Hamiltonian for uniform response. For a law with
 several parameters, use a closure to vary one coordinate or a chosen
 direction through the reference parameter vector. `quadrature`
 controls the magnetic element quadrature and `product_quadrature` controls
@@ -123,7 +124,8 @@ contribution is **−Σ fᵢ Im(ψᵢ*∇ψᵢ)** and the diamagnetic contributi
 the occupation is one for each single-particle eigenstate and two for each
 restricted occupied spatial orbital. Select a component with
 `component=:paramagnetic` or `:diamagnetic` and an occupied orbital with
-`orbital=i`. Individual orbital currents depend on the occupied representation.
+`orbital=i`, or a group with `orbital=[1,2]`. The group uses the actual
+occupation of each selected orbital. Individual orbital currents depend on the occupied representation.
 Gauge transformations redistribute the para/dia parts. Total physical current
 is invariant in the continuum limit.
 
@@ -133,37 +135,40 @@ Shared nodes use the existing averaged gradient trace.
 `orbital_magnetic_moment` integrates **(r − origin) × j / 2** in the active
 metric. `magnetizability` applies that integral to a magnetic derivative
 field. `azimuthal_current(j, axis; center)` returns signed local circulation
-about the chosen axis. For an axis parallel to the applied field or
-perturbation, negative denotes locally diatropic circulation and positive
-denotes locally paratropic circulation. These signs describe local circulation.
+about the chosen axis as a physical `ScalarField`. For an axis parallel
+to the applied field or perturbation, negative denotes locally diatropic
+circulation and positive denotes locally paratropic circulation.
+`split_circulation` splits by those signs. The two signed fields describe
+local circulation and need not be independently divergence-free. This
+analysis is distinct from the paramagnetic and diamagnetic terms.
 
 ```julia
-# +y face through the origin on a two-element y axis.
-flux = current_flux(jBz, 2, 2; elements=(2:2,1:2))
+# +y plane through the origin with the given x and z ranges.
+flux = current_flux(jBz; axis=:y, position=0u"bohr",
+                    ranges=((0u"bohr", 2.5u"bohr"), (-2.5u"bohr", 2.5u"bohr")))
 flux_nA_per_T = uconvert(u"nA/T", flux)
 ```
 
-Face indices start at the lower box boundary. Transverse element indices
-are in Cartesian order and select a contiguous rectangle of faces.
-`sign=-1` reverses the normal. Each element contributes its trace quadrature
-weights, including its share of weights at abutting edges.
+All bounds must coincide with element faces or boundaries. The coordinate
+interface uses a scale-aware tolerance for floating-point roundoff.
+The integer overload takes an axis, face index and optional transverse
+element ranges. Face indices start at the lower box boundary. Transverse
+ranges are in Cartesian order. `sign=-1` reverses the normal. Each element
+contributes its trace weights at abutting edges. `component=:positive`
+and `:negative` integrate signed normal flux after applying the selected
+normal. Sign-splitting quadrature may require additional resolution.
 
 ## Figures and ParaView
 
 ```sh
-julia --project examples/magnetic-ring.jl
+HKQM_MAGNETIC_NPOINTS=6 HKQM_MAGNETIC_ELEMENTS=2 julia --project examples/magnetic-ring.jl
 ```
 
-The driver writes a rectilinear VTK file for each converged ring and a
-companion metadata file. Set `HKQM_MAGNETIC_OUTPUT` to select the destination.
-In a Julia environment containing HKQM and CairoMakie, append `--plot` to
-save an in-plane vector plot over signed circulation and a 3D orbital view.
-`examples/current-makie.jl` exposes the plotting functions for any
-`CurrentField`. The plane is selected by nodal index and `stride` controls
-decimation on the original Cartesian coordinates.
-
-In ParaView, open a `.vtr` file and choose **Apply**. Add **Slice** at the
-plane of the ring and use **Glyph** with **Orientation Array** set to
-`response_Bz` or `orbital1_Bz`. Select **azimuthal_Bz** for scalar coloring.
-The axes are in bohr and the metadata file records the units and scales.
-The exporter accepts selected vector and scalar nodal fields in one file.
+The driver writes a binary rectilinear file and companion TOML for each
+converged ring. Set `HKQM_MAGNETIC_OUTPUT` to choose the destination.
+In an environment containing HKQM and CairoMakie, append `--plot` for
+a static in-plane view and a 3D orbital plot. See [Visualization and
+export](visualization.md) for backend selection, orbitals, geometry overlays
+and the manufactured validation fixture. The Gaussian ring calculation
+is an example of a generic potential with independently chosen centers and
+electron count.

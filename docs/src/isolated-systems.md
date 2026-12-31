@@ -40,7 +40,7 @@ bonding = gaussian_orbitals(grid,(map(r -> CartesianGaussian(r,.5),centers),))
 v = NuclearPotential(h2,Harrison(c=.4u"bohr"))
 result = rhf(h2;grid,nuclear_potential=v,charge=0,initial_orbitals=bonding,
              local_options=(;quadrature=8),shift=-.8,damping=.7,
-             residual_tol=2e-5,energy_tol=nothing,overlap_tol=nothing,verbosity=0)
+             residual_tol=2e-5,energy_tol=nothing,subspace_tol=nothing,verbosity=0)
 @show result.solver.status result.electronic_energy result.nuclear_repulsion result.total_energy
 ```
 
@@ -120,7 +120,7 @@ Frozen-core exchange, orthogonality and core response require further modeling.
 
 Exact mass uses direct evaluation of the callable at per-element Gauss–Legendre
 quadrature points. The lumped path evaluates at shared Lobatto nodes. Wrapping
-sampled coefficients in `ScalarOperator` instead selects polynomial
+sampled coefficients in `ScalarField` instead selects polynomial
 interpolation in the exact path. Select exact or lumped on the grid and
 control local quadrature via `local_options=(;quadrature=...)`.
 Energy and residual evaluations share the resulting operator.
@@ -166,3 +166,22 @@ pass that width explicitly via `c`. When only an old HKQM `precision` setting
 is known, the former numerical width was
 `cbrt(0.00435 * precision / Z^5)` bohr. Published comparisons should use the
 width and sign of the physical Hamiltonian in the source.
+
+## Automatic grids and custom radial models
+
+Omit the grid to use the automatic isolated box. Grid settings can be passed
+as a named tuple, for example `rhf(system; nuclear_potential=Gygi(a=2.0),
+grid_options=(;padding=:high,resolution=:low))`. The presets govern box
+padding and maximum element width independently. A nuclear model is required
+for the AtomsBase wrappers. A generic `HamiltonOperator` needs only the
+potential and the requested state or electron count.
+
+For a custom radial model, subtype `NuclearModel` and extend
+`HKQM.QuantumSystem.radial_energy(model, Z, r²)`. This method receives the
+positive atomic number and squared radius in bohr² and returns signed
+numerical hartree. For element-specific setup, extend
+`resolve_radial(model, Z, cache)` to return a prepared radial value with its
+own `radial_energy` method. Keep the resolved value immutable and evaluate
+it at the input numeric precision where practical. The stock models use the
+same radial interface. Nuclear repulsion continues to use the actual point
+charges and positions.

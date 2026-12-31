@@ -1,9 +1,9 @@
 # Restricted Hartree–Fock in an external potential
 
-`HKQM.QuantumSystem` solves closed-shell RHF on CPU for a positive even number
+`HKQM.QuantumSystem` solves closed-shell RHF for a positive even number
 of electrons. The spatial orbitals are doubly occupied and orthonormal in the
 active Lobatto mass metric. The external potential can be a real callable or a
-real numerical field in a `ScalarOperator`. The finite source box and natural
+real numerical `ScalarField`. The finite source box and natural
 outer-boundary treatment are inherited from the [bound-state solver](bound-states.md).
 Use a box large enough for the occupied orbitals to decay near its edges.
 
@@ -22,7 +22,7 @@ result.diagnostics.residual
 
 A callable receives stripped native coordinates. Numeric potential values
 default to hartree. A Unitful callable may return an energy in another unit.
-For a numerical field, use `HamiltonOperator(ScalarOperator(grid, values;
+For a numerical field, use `HamiltonOperator(ScalarField(grid, values;
 unit=u"hartree"))`. For dimensionless grids, RHF interprets native lengths as
 bohr. Use `exterior_energy` for the final binding check when a potential tends
 to an energy other than zero.
@@ -30,8 +30,9 @@ to an energy other than zero.
 The integer form first calls `eigensolve` on the one-electron Hamiltonian.
 Its deterministic defaults use a localized Gaussian envelope with width
 `seed_width` times each axis length, multiplied by distinct monomials in
-increasing total degree. Pass `seeds` and `initialization_options` to configure
-that solve. Candidate states depend on the starting subspace. An unsuccessful
+increasing total degree. Pass `initial_states` to start from a compatible state block or result.
+Use `initialization=:noninteracting` and `initialization_options` to prepare
+those seeds in the one-electron Hamiltonian first. Candidate states depend on the starting subspace. An unsuccessful
 initialization raises an error with the eigensolver status. The explicit form
 accepts one state, a collection of states, or a previous `result.occupied`.
 It copies the input and orthonormalizes ordinary state collections.
@@ -40,8 +41,9 @@ It copies the input and orthonormalizes ordinary state collections.
 
 For the orbital density `d = sum(B(conj(ψᵢ), ψᵢ))`, `density_operator(occupied)`
 returns `d` and the electron number density is `2d`. The coefficients
-integrate over native coordinate volume. `charge_density(occupied)` applies
-the requested signed charge to `d`. `coulomb_operator(occupied)` is
+integrate over native coordinate volume. `electron_density(occupied)` returns `2d` with inverse volume units.
+`charge_density(occupied)` multiplies this electron density by the signed
+electron charge. `coulomb_operator(occupied)` is
 multiplication by the **positive** Poisson potential `C[d]`, converted to
 hartree. Call `projected_product(a,b; conjugate_left=true)` for a projected pair
 density. The single-state and pair forms of `density_operator` and `ketbra`
@@ -56,6 +58,7 @@ external potential quadrature independently through `LocalPotential`. Both
 mass styles use the grid's configured auxiliary rule and tail policy. The
 positive Poisson action includes its Coulomb normalization.
 
+`fock_operator(result)` uses the recorded Hamiltonian and settings.
 `fock_operator(h, occupied)` and `exchange_operator(occupied)` copy and bind the
 occupied states and apply to arbitrary compatible trial states using `F*trial`
 or `K*trial`. A fixed Fock operator also copies a numerical external field.
@@ -98,8 +101,5 @@ All results refer to the configured discrete model.
 
 See the [Milestone 3 results](milestone3-results.md) for the comparison of both
 strategies, both mass styles and the same exact functional evaluated on the
-transferred lumped solution. Molecular input, magnetic response, GPU and
-distributed SCF are outside this CPU solver. The top-level `HKQM.scf` and
-corresponding operators still serve legacy workflows. The old
-`QuantumSystem.scf` also remains available, and its misleading `scf!` name
-is deprecated in favor of its non-mutating counterpart.
+transferred lumped solution. See [isolated systems](isolated-systems.md), [magnetic calculations](magnetic-calculations.md),
+and the [GPU guide](gpu-electronic-structure.md) for additional entry points.

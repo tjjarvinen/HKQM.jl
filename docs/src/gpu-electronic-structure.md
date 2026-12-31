@@ -25,7 +25,9 @@ initial state, move the coefficient array to that storage before constructing
 `QuantumState`. To reuse CPU factors, upload an existing host grid with
 `ElementGridArray(host_grid; array_type=ROCArray)`. For repeated Green
 applications, allocate a `GreenWorkspace(grid, source)` and pass it with
-`workspace`. Each concurrent application needs independent scratch. The bound-state solver computes its projected Ritz problem on
+`workspace`. Use `QuantumState(device_grid, state)` or the corresponding
+field constructor for explicit transfers. `get_states(result, target_grid)`
+copies the coefficients without transferring a Hamiltonian or Libxc handle. Each concurrent application needs independent scratch. The bound-state solver computes its projected Ritz problem on
 the host and applies the rotation to the resident block.
 
 ## XC selection
@@ -52,7 +54,11 @@ and NVIDIA synchronization boundaries. [CUDA driver synchronization](https://cud
 A separately built CPU Libxc 7.2.2
 can also be selected with `LibxcLibrary(path)`, including for staging.
 
-An unspecified XC mode raises an error on device inputs. Requested
+A standard functional identifier follows the main storage. On a device,
+pass `xc_library=library` with that identifier or select
+`XCFunctional(identifier; library, mode=:native)`. Device storage requires
+a native library unless the user selects `:staged`. An error identifies the
+configuration needed when a native library is missing. Requested
 derivatives must be supported by all components. Ordinary SCF uses orders
 zero and one. Explicit orders zero through three follow library capabilities.
 First-order ForwardDiff uses one extra order to recover tangents. Complex
@@ -85,8 +91,19 @@ julia --project benchmark/milestone6.jl --converge
 The benchmark accepts `--fp32`, `--lumped`, `--converge`, and the environment
 variables `HKQM_M6_ORDER`, `HKQM_M6_ELEMENTS`, `HKQM_M6_REPETITIONS` and
 `HKQM_M6_OUTPUT`. It records synchronized timings in TOML. The callable
-`HKQM.QuantumSystem.estimate_execution_bytes` gives a logical array estimate
-with an optional experimental byte budget. See the [milestone report](milestone6-results.md)
+`estimate_memory(grid; method=:dft, electron_count=20)` returns logical
+host/device estimates for grid and kernel factors, orbitals, Green scratch,
+local solver scratch, XC scratch and headroom. It excludes vendor and
+allocator pools. `estimate_execution_bytes` also accepts an experimental
+byte budget. Import byte counts such as `using HKQM: MB, MiB, GiB`.
+`max_workspace_bytes=1.5MiB` bounds the interpolation rules, lane buffers
+and cached samples of the scoped local product workspace. It accepts
+positive finite byte counts, rounds fractional bytes down, and accepts
+`nothing` for no cap. Projection and Green scratch, XC batches and global
+process/device memory are separate. Control the one-electron potential
+workspace through the `LocalPotential` constructor and XC batch capacity
+through `xc_batch_size`. Hybrid CPU-resident calculations with only Green
+operations offloaded remain outside this API. See the [milestone report](milestone6-results.md)
 for test status and the distinction between estimated and measured memory.
 
 
