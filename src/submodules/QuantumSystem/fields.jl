@@ -2,9 +2,12 @@ abstract type AbstractVectorField end
 
 """
     VectorField(grid, (vx,vy,vz); unit=NoUnits)
+    VectorField(x::ScalarField, y::ScalarField, z::ScalarField)
+    VectorField(grid, field::AbstractVectorField)
 
 Cartesian nodal field with components in xyz order and a common physical unit.
 Indexing a vector field returns a `ScalarField` for that component.
+The grid-and-field form copies the components to an equivalent basis.
 """
 struct VectorField{F} <: AbstractVectorField
     components::F
@@ -71,6 +74,12 @@ end
 
 """Positive free-space convolution operators. Length is expressed in the grid's native unit."""
 struct PoissonOperator <: AbstractOperator{1} end
+"""
+    HelmholtzOperator(k)
+
+Apply the positive Yukawa kernel to a state. Supply `k` in inverse native
+length or with explicit inverse-length units.
+"""
 struct HelmholtzOperator{K} <: AbstractOperator{1}
     k::K
 end
@@ -97,7 +106,18 @@ end
 
 """Differentiate element polynomials, averaging derivative traces at shared nodes."""
 gradient(field::ScalarField) = VectorField(ntuple(i -> field_derivative(field,i),3))
+"""
+    divergence(field)
+
+Sum the Cartesian derivatives of the matching vector components. The
+result has the original units divided by native length.
+"""
 divergence(field::AbstractVectorField) = sum(i -> field_derivative(field[i],i),1:3)
+"""
+    curl(field)
+
+Return the Cartesian curl as a vector field using nodal differentiation.
+"""
 curl(field::AbstractVectorField) = VectorField(ntuple(3) do d
     i,j = mod1(d+1,3),mod1(d+2,3)
     field_derivative(field[j],i) - field_derivative(field[i],j)

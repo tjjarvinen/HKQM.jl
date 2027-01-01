@@ -1,4 +1,10 @@
 
+"""
+    particle_in_box(grid, nx, ny, nz)
+
+Sample and metric-normalize the product of sine modes in the grid box.
+Mode numbers are positive integers.
+"""
 function particle_in_box(ceg, nx::Int, ny::Int, nz::Int)
     @assert nx > 0
     @assert ny > 0
@@ -40,6 +46,13 @@ function helmholtz_equation(qs::QuantumState, H::HamiltonOperator)
 end
 
 
+"""
+    scf(state, H; max_iter=10, conv=1e-6)
+    scf(determinant, H; max_iter=10, tol=1e-6)
+
+Run the older integral iteration and return updated orbitals. Use
+`eigensolve` or `rhf` for structured convergence diagnostics.
+"""
 function scf(qs::QuantumState, H::HamiltonOperator; max_iter=10, conv=1e-6)
     E₀ = braket(qs, H, qs)
     @info "Initial energy is $E₀"

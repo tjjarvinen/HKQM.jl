@@ -1,6 +1,6 @@
 using Test
 isdefined(@__MODULE__,:m6_storage) || include("milestone6-device.jl")
-isdefined(@__MODULE__,:magnetic_model_grid) || include("../examples/magnetic-models.jl")
+isdefined(@__MODULE__,:magnetic_model_grid) || include("../development/examples/magnetic-models.jl")
 isdefined(@__MODULE__,:m6_resident) || (m6_resident(a) = !HKQM.HelmholtzKernel.on_cpu(a))
 
 @testset "Milestone 7 magnetic device parity ($m6_device_info)" begin

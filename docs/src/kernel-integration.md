@@ -1,122 +1,151 @@
 # Constructing the Gaussian factors
 
-Each global axis factor sums element-pair integrals. Restrict its test basis
-to element ``X`` and trial basis to ``Y``, then scatter the block to their
-global indices. On one symmetric axis, the transposed block supplies the
-reverse pair.
+Each axis matrix in [Galerkin discretization](@ref) integrates a Gaussian
+against two piecewise polynomials. To compute it, work on one pair of
+elements at a time and accumulate the resulting blocks at their global
+indices. On the same axis the reverse pair contributes the transposed block.
 
-## Polynomial representation on an element pair
+## Put both elements in one coordinate system
 
-For the smallest physical interval containing ``X`` and ``Y``, let ``m``
-be its midpoint and ``s`` its half-width. Use the same coordinate
-``(x-m)/s`` on both elements. Their transformed bounds are
-``[a,b]``, ``[c,d]\subseteq[-1,1]`` and the Gaussian parameter becomes
-``\tau=ts``. In what follows ``x,y`` denote these transformed coordinates.
-
-The code first solves the Vandermonde system on each element's reference
-nodes in BigFloat. The columns of the inverse contain the cardinal
-polynomial coefficients. Binomial substitution of the affine map from the
-pair coordinate to each element's reference coordinate gives the rows
-of coefficient matrices ``C_X,C_Y``. For example, a test basis function is
-``\sum_{p=0}^{P}(C_X)_{ip}x^p``. The block is
+Let ``X,Y`` denote the test and source elements in physical coordinates.
+The smallest interval covering both has midpoint ``m`` and half-width
+``s``. Use that midpoint and scale to transform the target and source coordinates.
 ```math
- T_{XY}=s^2 C_X I C_Y^\mathsf{T},\qquad
- I_{pq}=\int_c^d dy\int_a^b dx\, x^p y^q e^{-\tau^2(x-y)^2}.
+r=m+sx,\qquad r'=m+sy,\qquad dr\,dr'=s^2\,dx\,dy .
 ```
-The factor ``s^2`` is the double Jacobian. Using a common pair coordinate
-keeps the integration independent of absolute translation. Very narrow
-elements in a wide pair span still amplify power-basis errors.
+The intervals become ``x\in[a,b]`` and ``y\in[c,d]`` within
+``[-1,1]``. The Gaussian argument is now ``\tau(x-y)`` with
+``\tau=ts``. Working in a joint coordinate makes the integral independent
+of a common translation of both elements.
 
-## Reducing the double moments
+On each element, solve the Vandermonde system that maps monomial
+coefficients to nodal values on its reference interval. Its inverse maps
+cardinal nodal vectors to polynomial coefficients. For an element centered
+at ``m_X`` with half-width ``s_X``, substitute its reference coordinate
+``(m-m_X+sx)/s_X`` into those polynomials and expand binomially.
+Write the resulting coefficients as ``(C_X)_{ip}`` for basis index ``i``
+and power ``p``. Use the same construction for ``C_Y``.
 
-For ``\tau>0`` define the primitives ``F_k'(z)=z^k e^{-\tau^2z^2}``.
-Integration by parts gives
+With degrees ``P,Q`` for the two elements, all basis integrals now follow
+from the same rectangular table of monomial moments.
 ```math
- F_0(z)=\frac{\sqrt\pi}{2\tau}\operatorname{erf}(\tau z),\qquad
- F_1(z)=-\frac{e^{-\tau^2z^2}}{2\tau^2},\qquad
- F_k(z)=\frac{(k-1)F_{k-2}(z)-z^{k-1}e^{-\tau^2z^2}}{2\tau^2}.
+\begin{aligned}
+T_{XY}&=s^2 C_X I C_Y^\mathsf{T},\\
+I_{pq}&=\int_c^d dy \int_a^b dx\, x^p y^q e^{-\tau^2(x-y)^2},
+\qquad 0\le p\le P,\quad 0\le q\le Q .
+\end{aligned}
 ```
-The code stores each primitive as a Gaussian times a polynomial plus an
-erf coefficient. Expanding ``x^p=((x-y)+y)^p`` and integrating over ``x``
-gives
+At ``t=0`` the exponential is one. The moment splits into independent
+polynomial integrals.
 ```math
- I_{pq}=\sum_{k=0}^p {p\choose k}\bigl[L_{p+q-k,k}(b)-L_{p+q-k,k}(a)\bigr],
- \qquad L_{n,k}(u)=\int_c^d y^n F_k(u-y)\,dy.
+I_{pq}(0)=\frac{b^{p+1}-a^{p+1}}{p+1}
+          \frac{d^{q+1}-c^{q+1}}{q+1}.
 ```
-To integrate the two parts of ``F_k``, substitute ``z=u-y``, expand
-``(u-z)^n``, and evaluate primitives between ``u-d`` and ``u-c``.
-For a monomial Gaussian factor of power ``j``, the result is
+The block is then the outer product of basis integrals over the physical
+elements.
+
+## Reduce the double moments to endpoint values
+
+For positive ``\tau``, the integration follows this sequence.
+
+```text
+Double moment I[p,q]
+    → integrate x at fixed y using Gaussian primitives F[k]
+    → integrate y at each inner endpoint a and b
+    → evaluate Gaussian and erf primitives at u−d and u−c
+```
+
+First define ``F_k'(z)=z^k e^{-\tau^2 z^2}``. Integrating a Gaussian
+and its first moment gives the two starting primitives. Integration by
+parts then lowers the power by two.
 ```math
- G_{n,j}(u)=\sum_{r=0}^n {n\choose r}u^{n-r}(-1)^r
- \bigl[F_{j+r}(u-c)-F_{j+r}(u-d)\bigr].
+\begin{aligned}
+F_0(z)&=\frac{\sqrt\pi}{2\tau}\operatorname{erf}(\tau z),\\
+F_1(z)&=-\frac{e^{-\tau^2z^2}}{2\tau^2},\\
+F_k(z)&=\frac{(k-1)F_{k-2}(z)-z^{k-1}e^{-\tau^2z^2}}{2\tau^2}
+\qquad (k\ge2).
+\end{aligned}
 ```
-The erf factor uses the same sum with each difference replaced by
-``H_r(u-c)-H_r(u-d)``, where
+At fixed ``y``, expand ``x^p=((x-y)+y)^p``. The inner integral is
+then a sum of primitive differences at ``b-y`` and ``a-y``.
+Multiplying by ``y^q`` and integrating leaves
 ```math
- H_r(z)=\frac{z^{r+1}\operatorname{erf}(\tau z)
-                -(2\tau/\sqrt\pi)F_{r+1}(z)}{r+1},
- \qquad H'_r(z)=z^r\operatorname{erf}(\tau z).
+\begin{aligned}
+I_{pq}&=\sum_{k=0}^p{p\choose k}
+   [L_{p+q-k,k}(b)-L_{p+q-k,k}(a)],\\
+L_{n,k}(u)&=\int_c^d y^n F_k(u-y)\,dy .
+\end{aligned}
 ```
-Thus all moments use ``F_k`` through ``P+Q+1``. In `newkernels.jl`,
-`build_F_primitives` builds the recurrence, `evaluate_G_all` and
-`evaluate_E_all` tabulate the two integrals at each outer endpoint,
-and `evaluate_I_all` combines the tables. `kernel_block` forms the
-coefficient block and `assemble_kernel` accumulates it.
+Each ``F_k`` is a polynomial times a Gaussian plus a constant times
+an error function. To integrate either part, change variables to
+``z=u-y``, reverse the limits and expand ``y^n=(u-z)^n``. For the
+Gaussian monomial of power ``j`` this yields
+```math
+\int_{u-d}^{u-c}(u-z)^n z^j e^{-\tau^2 z^2}\,dz
+=\sum_{r=0}^n{n\choose r}u^{n-r}(-1)^r
+ \big[F_{j+r}(u-c)-F_{j+r}(u-d)\big].
+```
+For the error-function part use the same sum with the difference of
+``H_r``, the primitive of ``z^r\operatorname{erf}(\tau z)``. Integration
+by parts differentiates the error function into a Gaussian.
+```math
+H_r(z)=\frac{z^{r+1}\operatorname{erf}(\tau z)
+                -(2\tau/\sqrt\pi)F_{r+1}(z)}{r+1}.
+```
+The largest Gaussian primitive required is ``F_{P+Q+1}``. Combining
+these one-dimensional endpoint terms recovers the double-moment table,
+then the polynomial coefficients and the Jacobian produce the desired
+element block.
 
-## Numerical evaluation and cutoff
+## [Cutoff and leading tail correction](@id gaussian-tail)
 
-The primitives above are analytic identities. Their floating-point
-differences can cancel when erf saturates or when inverse powers of ``\tau``
-amplify individually large terms at small ``\tau``. If the maximum
-argument ``2\tau`` is below the construction threshold ``2^{-\lceil
-b/2\rceil}`` for requested precision ``b``, the code uses the outer product
-of basis integrals, which is exact at ``t=0``. Otherwise it budgets extra
-BigFloat bits for degree, small ``t`` and the pair span relative to
-the element widths. The working precision is rounded into 32-bit groups,
-and each group shares shifted coefficients and one scoped MPFR precision
-across its worker tasks. The assembled matrix is rounded to the chosen
-kernel storage type. This guard-bit policy addresses cancellation without
-certifying a uniform relative error in small matrix entries.
+After multiplying the three spatial factors, integrate once over the
+shared auxiliary parameter. Small ``t`` represents broad Gaussians and
+large ``t`` resolves short distances. Yukawa screening suppresses the
+broad part. In practice the quadrature stops at a finite cutoff ``T``.
 
-The default auxiliary grid in inverse bohr uses bounds
-``0, 0.125, 0.5, 2, 8, 32, 128, 512, 2048, 8192``, with respectively
-``20,18,18,16,12,10,10,10,10`` Gauss–Legendre nodes per interval.
-Small ``t`` samples broad Gaussians for long range, and large ``t`` resolves
-short distances. Screening downweights the broad Gaussians. Unitful
-bounds and weights are converted to native inverse length. An explicit
-rule needs cutoff metadata to apply the optional tail correction.
+For large ``t`` and a sufficiently smooth source away from the boundary,
+substitute ``\mathbf u=t(\mathbf r'-\mathbf r)``. Expanding the source
+locally under the Gaussian gives to leading order
+```math
+\int e^{-t^2|\mathbf r-\mathbf r'|^2}f(\mathbf r')\,d^3r'
+ \simeq t^{-3}f(\mathbf r)\int e^{-|\mathbf u|^2}\,d^3u
+ = \pi^{3/2} t^{-3} f(\mathbf r).
+```
+For ``k/T`` small the screening weight is one at leading order.
+Integrating the leading term with the kernel prefactor from ``T``
+to infinity gives ``\pi f/T^2``. The corresponding weak correction is
+```math
+\Delta\ell=\frac{\pi}{T^2}M_{\mathrm{exact}}f .
+```
+With exact mass this adds ``\pi f/T^2`` to the projected coefficients.
+Lumped projection uses its diagonal metric on the same weak correction.
+Truncation near box walls, nonsmooth sources, insufficient separation
+from spatial scales and large ``k/T`` limit the approximation.
 
-At large ``t`` a localized smooth source gives
-``\int e^{-t^2|\mathbf r-\mathbf r'|^2} f(\mathbf r')\,d^3r'
- \simeq \pi^{3/2} t^{-3} f(\mathbf r)``
-by rescaling ``\mathbf r'-\mathbf r`` and expanding ``f`` locally.
-If the cutoff ``T`` is also large relative to ``k``, the screening factor
-is one to leading order. Integration of ``(2/\sqrt\pi)\pi^{3/2} t^{-3}``
-from ``T`` to infinity gives ``\pi/T^2``. The correction to the load is
-``(\pi/T^2)M_{\rm exact}f``. With exact mass this adds
-``(\pi/T^2)f`` to the nodal result. Lumped projection inverts the lumped
-metric on the same exact-mass load. Near source-box boundaries the Gaussian
-samples only a truncated neighborhood. Large ``k/T``, inadequate spatial
-scales or limited regularity can also weaken the approximation.
+## Numerical construction and accuracy
 
-## Applying and testing the factors
+The recurrence is analytic. At finite precision, small ``\tau`` amplifies
+intermediate terms through inverse powers, while saturated error functions
+can yield nearly cancelling endpoints. Extreme ratios of pair span to
+element width also amplify coefficients. Below the threshold
+``2\tau<2^{-\lceil b/2\rceil}`` for baseline precision ``b``, the
+implementation uses the zero-parameter block. Otherwise it adds BigFloat
+guard bits before rounding the assembled factors to storage precision.
+The guard policy addresses cancellation without a uniform relative
+error bound for small entries.
 
-`geensfunctions-new.jl` builds the factors once for each distinct axis
-object, applies the screened weights at runtime, and contracts z, y, then
-x using reusable scratch. CPU paths use matrix multiplication. Device
-paths use resident arrays, dense device multiplication where supported,
-and portable contraction kernels for other types. These are execution
-choices for the same weak operator.
+In the element-pair implementation, `build_F_primitives` generates
+the primitive recurrence, `evaluate_G_all` and `evaluate_E_all` tabulate
+the Gaussian and erf pieces, and `evaluate_I_all` combines them.
+`kernel_block` transforms to cardinal coefficients and `assemble_kernel`
+collects global factors. This reduction and the assembled Galerkin
+representation extend the earlier DAGE use of separable kernels.
 
-The Gaussian separation comes from earlier work such as DAGE.
-HKQM's Galerkin path replaces the old element-by-element six-index field
-representation with global nodal coefficients, weak loads and metric
-projection. The element-pair polynomial reduction and the segmented rule
-with a weak tail correction are numerical developments in this path.
-Storage reuse, task batching and backend support are implementation choices.
-
-Finite source box, coefficient interpolation, weak projection, auxiliary
-quadrature, cutoff, rounding and iterative solver convergence contribute
-distinct errors. The [Gaussian exercise](guide.md) has full-space analytic
-answers to isolate some of these effects. It cannot certify the accuracy
-of a molecular calculation or a current.
+The default segmented Gauss–Legendre rule has 124 nodes up to
+8192 bohr⁻¹. Its bounds in bohr⁻¹ are 0, 0.125, 0.5, 2, 8, 32, 128,
+512, 2048 and 8192, with respective segment counts of 20, 18, 18, 16, 12,
+10, 10, 10 and 10. Convert unitful auxiliary inputs to inverse native
+length. Explicit rules need cutoff metadata for the optional tail.
+Spatial projection, auxiliary quadrature, cutoff and rounding can be
+tested separately as described in [Numerical settings](@ref).

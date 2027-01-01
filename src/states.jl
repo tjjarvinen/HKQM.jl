@@ -55,6 +55,11 @@ end
 QuantumState(op::AbstractScalarOperator) = QuantumState(get_elementgrid(op), get_values(op), unit(op))
 
 array_type(qs::QuantumState) = typeof(qs.psi)
+"""
+    convert_array_type(array_type, object)
+
+Convert the storage of a top-level state or sampled operator to `array_type`.
+"""
 convert_array_type(T, qs::QuantumState) = QuantumState(get_elementgrid(qs), T(qs.psi), qs.unit)
 
 """
@@ -143,6 +148,9 @@ function ketbra(qs1::QuantumState{<:Any,<:Any}, qs2::QuantumState{<:Any,<:Any})
     _f.(qs1.psi, qs2.psi)
 end
 
+"""
+Alias for the top-level `ketbra` operation.
+"""
 const ⋆ = ketbra
 
 Base.:(*)(a::Number, qs::QuantumState) = QuantumState(qs.elementgrid, ustrip(a).*qs.psi, unit(qs)*unit(a))
@@ -161,6 +169,10 @@ function Base.conj!(qs::QuantumState{Any, Complex})
 end
 
 
+"""
+Return the grid associated with a top-level state, determinant or operator.
+For `get_elementgrid(grid, axis)`, return the requested axis grid.
+"""
 get_elementgrid(qs::QuantumState) = qs.elementgrid
 
 
@@ -170,6 +182,9 @@ get_elementgrid(qs::QuantumState) = qs.elementgrid
 abstract type AbstractSlaterDeterminant <: AbstractVector{QuantumState} end
 
 
+"""
+A block of top-level orbitals for the element-local restricted HF interface.
+"""
 struct SlaterDeterminant <: AbstractSlaterDeterminant
     orbitals::Vector{QuantumState}
     function SlaterDeterminant(orbitals::AbstractVector; orthogonalize=true)

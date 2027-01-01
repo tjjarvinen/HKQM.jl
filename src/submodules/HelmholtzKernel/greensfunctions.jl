@@ -2,6 +2,12 @@ abstract type AbstractTransformationTensor{T} <: AbstractArray{T,3} end
 
 ##
 
+"""
+    PoissonTensor(spatial_axis, auxiliary_axis)
+
+Build the collocation Poisson transformation for one spatial axis.
+For a Galerkin convolution use `apply_poisson` on an `ElementGridArray`.
+"""
 struct PoissonTensor{T} <: AbstractTransformationTensor{T}
     r_grid::AbstractElementGrid{T,1}
     t_grid::AbstractElementGrid{T,1}
@@ -18,6 +24,13 @@ struct PoissonTensor{T} <: AbstractTransformationTensor{T}
 end
 
 
+"""
+    get_elementgrid(state_or_field_or_result)
+    get_elementgrid(grid, axis)
+
+Return the grid associated with the object, or one axis of a tensor grid.
+A supported operator with no bound grid can return `missing`.
+"""
 get_elementgrid(pt::PoissonTensor) = pt.r_grid
 
 function Base.size(pt::PoissonTensor)
@@ -49,6 +62,13 @@ get_t_grid(pt::PoissonTensor) = pt.t_grid
 
 ##
 
+"""
+    HelmholtzTensor(spatial_axis, auxiliary_axis[, k])
+    HelmholtzTensor(transformation, k)
+
+Screen a collocation transformation with wavenumber `k`. For Galerkin
+convolution use `apply_helmholtz` on an `ElementGridArray`.
+"""
 struct HelmholtzTensor{T, Tt} <: AbstractTransformationTensor{T}
     tensor::AbstractTransformationTensor{T}
     k::Tt
@@ -101,6 +121,12 @@ end
 
 ##
 
+"""
+    ConcreteTransformationTensor(transformation; array_type=Array)
+
+Materialize the collocation transformation matrices and weights on the
+selected array storage.
+"""
 struct ConcreteTransformationTensor{T, TA} <: AbstractTransformationTensor{T}
     vals::TA
     tvals::Vector{T}

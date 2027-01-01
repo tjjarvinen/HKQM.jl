@@ -1,5 +1,5 @@
 using LinearAlgebra
-include("../examples/magnetic-models.jl")
+include("../development/examples/magnetic-models.jl")
 
 const MH = HKQM.HelmholtzKernel
 const MQ = HKQM.QuantumSystem

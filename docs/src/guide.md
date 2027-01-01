@@ -1,89 +1,117 @@
 # Getting started
 
-Run a Gaussian-source comparison from the package root.
+## Choose a grid
 
-```sh
-julia --project examples/poisson-helmholtz.jl
-```
-
-The Coulomb test uses a normalized Gaussian source and the analytic
-potential ``\operatorname{erf}(\sqrt\alpha r)/r``. The screened test
-chooses ``u=e^{-\alpha r^2}`` and uses ``(-\Delta+k^2)u/(4\pi)`` as its
-source. Each test reports a maximum nodal error and a relative weighted
-error against the corresponding free-space result.
-
-## Build a Lobatto grid
-
-In a Julia session started with the package environment, import the modern
-grid and field interfaces. Use an 8-bohr **full side length** and two
-elements along each axis.
+Each axis is divided into elements. The element width is the physical
+distance between its boundaries. A local polynomial with `npoints` nodes
+has degree `npoints - 1`. Lobatto neighbors share the coefficient at their
+common endpoint, so two seven-node elements have 13 distinct nodes.
 
 ```julia
 using HKQM.HelmholtzKernel, HKQM.QuantumSystem
 using Unitful, UnitfulAtomic
 
 grid = ElementGridSymmetricBox(8u"bohr"; nelements=2, npoints=7)
-size(grid)
+size(grid)  # (13, 13, 13)
 ```
 
-Seven nodes per element give degree six. Neighboring Lobatto elements
-share their interface coefficient, so `size(grid)` returns `(13, 13, 13)`.
+The box extends from −4 to +4 bohr on each axis. `ElementGridSymmetricBox`
+takes the full side length. For nonuniform axes, specify the boundaries
+and build each axis independently.
 
-## Sample a scalar source and apply the kernels
+```julia
+edges = ElementVector(-6u"bohr", -2u"bohr", 0u"bohr", 2u"bohr", 6u"bohr")
+axis = ElementGridVectorLobatto(edges, 7)
+nonuniform_grid = ElementGridArray(axis, axis, axis)
+```
 
-A field callback receives stripped native coordinates. Here `x`, `y`, and
-`z` are numbers in bohr. Attach the source units when you construct the
-field, then use the same source to see how screening changes the potential.
+For molecular geometries, `generate_grid` builds a padded Lobatto box
+around the atomic positions. The [Numerical settings](@ref) page describes
+its controls. Legendre element grids also support Green's-function actions.
+The electronic solvers require continuous Lobatto elements. The default
+`mass_matrix=:exact` integrates basis products exactly, while `:lumped`
+uses a diagonal approximation from nodal quadrature. See
+[Galerkin discretization](@ref) for how the metric enters operator actions.
+
+## Represent a state or field
+
+Callbacks receive coordinate numbers in the grid's native unit. These grids
+use bohr. A grid defined in ångströms instead passes numbers in ångströms.
+A generic local energy callback can return a Unitful energy, or a number
+interpreted in the operator's energy unit (hartree by default).
 
 ```julia
 gaussian(x, y, z) = exp(-(x^2 + y^2 + z^2))
 source = ScalarField(grid, gaussian; unit=u"bohr^-3")
+state = QuantumState(grid, (x, y, z) -> exp(-(x^2 + y^2 + z^2) / 2))
+normalize!(state)
+overlap = braket(state, state)
+coefficients = get_values(state)
+state_grid = get_elementgrid(state)
+```
 
-source_integral = integrate(source)
+A normalized orbital stores amplitudes in the numerical native coordinate
+volume. For example, `electron_density(state)` on a bohr grid carries
+bohr⁻³ and integrates to one. Field integration includes both the field and
+volume units. Scalar fields support pointwise arithmetic. Vector fields
+hold three components in Cartesian order and support component indexing.
+
+```julia
+integrated_source = integrate(source)
+slope = gradient(source)
+laplacian = divergence(slope)
+vector = VectorField(slope[1], 2 * slope[2], slope[3])
+```
+
+`get_values` exposes the underlying arrays, and `normalize!` changes the
+state in place. Copy coefficients that you want to keep. To transfer data
+to an equivalent basis, use `QuantumState(newgrid, state)`,
+`ScalarField(newgrid, source)` or `VectorField(newgrid, vector)`.
+These copy paths require matching physical geometry, coordinate units,
+element layout and mass metric. They do not interpolate between grids.
+[Device transfer](@ref device-execution) uses the same conventions.
+
+## Apply and compose operators
+
+A product of sampled fields multiplies their nodal values. A local
+operator integrates the product against the basis and uses the mass
+metric to project it back into the trial space. With a sampled potential,
+the operator evaluates the element interpolant at quadrature nodes.
+
+```julia
+energy_field = ScalarField(grid, (x, y, z) -> -3 * gaussian(x, y, z); unit=u"hartree")
+samples = energy_field * ScalarField(state)
+potential = LocalPotential(energy_field)
+projected = potential * state
+mean_potential = expectation(potential, state)
+
+hamiltonian = HamiltonOperator(potential)
+image = hamiltonian * state
+twice_applied = (potential * potential) * state
+```
+
+The expectation uses the active mass metric and assumes a normalized
+state. Operator products apply the rightmost operator first, with a
+projection at each step. [Electronic structure](@ref) uses this same
+Hamiltonian interface for eigensolves and SCF.
+
+## Apply free-space Green operators
+
+`apply_poisson` and `apply_helmholtz` convolve with the positive Coulomb
+and Yukawa kernels. They produce solutions to the corresponding PDEs with
+right-hand side scaled by 4π. The `solve_*` forms divide by 4π to solve
+with the supplied right-hand side. Specify an inverse-length unit for the
+screening wavenumber, or use a bare number in inverse native length.
+
+```julia
+k = 1.2u"bohr^-1"
 coulomb = apply_poisson(source)
-screened = apply_helmholtz(source, 1.2u"bohr^-1")
+screened = apply_helmholtz(source, k)
+pde_solution = solve_helmholtz(source, k)
 ```
 
-Both potentials have units of inverse bohr. The second uses a screening
-wavenumber of 1.2 inverse bohr. A scalar field has one coefficient per
-node. A vector field, such as `gradient(source)`, has three compatible
-components.
-
-## Normalize a trial state
-
-Use a broader Gaussian for the trial orbital. `normalize!` scales the
-coefficients so the overlap with itself is approximately one in the
-active mass metric.
-
-```julia
-trial_orbital(x, y, z) = exp(-(x^2 + y^2 + z^2) / 2)
-orbital = QuantumState(grid, trial_orbital)
-
-normalize!(orbital)
-overlap = braket(orbital, orbital)
-```
-
-A scalar-field product combines point samples. Applying
-`LocalPotential(energy_field) * orbital` projects a local multiplication
-into the trial space. A local potential can take a callable or a sampled
-energy-valued `ScalarField`. In the sampled case the operator interpolates
-the supplied element values onto its quadrature nodes. See the
-[Galerkin theory](galerkin-kernels.md) for load and projection conventions.
-
-## Try nonuniform elements
-
-Use explicit boundaries to place narrower elements around the origin.
-The same axis can be reused in all three directions.
-
-```julia
-boundaries = ElementVector(-6u"bohr", -2u"bohr", 0u"bohr", 2u"bohr", 6u"bohr")
-axis = ElementGridVectorLobatto(boundaries, 7)
-nonuniform_grid = ElementGridArray(axis, axis, axis)
-```
-
-For an isolated AtomsBase geometry use `generate_grid(system)` or the
-automatic grid in the [molecular solver](electronic-structure.md).
-Check the proposed widths and padding for your orbitals. Use exact mass
-(the default) for the weak Galerkin metric. `mass_matrix=:lumped` selects
-diagonal nodal quadrature. Coordinate numbers default to Float64, with
-separate controls for [construction and storage precision](numerical-settings.md).
+Here all three outputs have inverse-length units. The kernel first assembles
+a weak load, which represents test-function integrals. A mass solve produces
+the nodal coefficients returned above. If you use the low-level mutating
+load or application routines, allocate a separate destination array.
+`project_load!` updates an assembled load in place.

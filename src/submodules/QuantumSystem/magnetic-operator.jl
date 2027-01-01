@@ -33,12 +33,16 @@ end
 
 """
     MagneticHamiltonian(h, grid, A; charge=-1u"e_au", quadrature=nothing)
+    MagneticHamiltonian(h, grid; magnetic_field, origin=(0, 0, 0), kwargs...)
 
 Add minimal coupling to `h::HamiltonOperator`. The real vector potential
 is either callable at three bohr coordinates or a tuple of three nodal
 arrays or scalar fields on the grid backend. Numeric components are in atomic units
 (ℏ/(e a₀)). Unitful callables can return T⋅m or equivalent quantities.
-The field is frozen at construction. Exact mass uses local Gauss–Legendre
+The uniform-field form uses the symmetric gauge about `origin` (numeric
+coordinates in bohr). Supply `magnetic_field` in atomic units or as a
+three-component Unitful field. The field is frozen at construction.
+Exact mass uses local Gauss–Legendre
 quadrature and lumped mass uses the element Lobatto nodes. Both assemble the
 symmetric weak form for p−qA.
 """

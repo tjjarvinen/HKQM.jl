@@ -1,5 +1,16 @@
 
 
+"""
+    QuantumState(grid, coefficients[, unit])
+    QuantumState(grid, f; unit=NoUnits)
+    QuantumState(grid, state::QuantumState)
+
+Represent an orbital by nodal coefficients. The array constructor keeps
+the supplied array. The callable receives stripped coordinates in the
+grid's native length unit and is sampled on the grid. The last form
+copies an existing state to an equivalent basis, with optional storage
+or precision conversion. Use `normalize!` to normalize in the active metric.
+"""
 mutable struct QuantumState{TA,T,N}
     elementgrid::AbstractElementGrid
     psi::TA
@@ -26,6 +37,12 @@ Base.axes(qs::QuantumState,args...) = axes(qs.psi,args...)
 Base.firstindex(qs::QuantumState,args...) = firstindex(qs.psi,args...)
 Base.lastindex(qs::QuantumState,args...) = lastindex(qs.psi,args...)
 Base.eltype(qs::QuantumState) = eltype(qs.psi)
+"""
+    get_values(state_or_field)
+
+Return the underlying coefficient array, or the Cartesian tuple of arrays
+for a vector field. The returned arrays alias the stored values.
+"""
 get_values(qs::QuantumState) = qs.psi
 
 QuantumState(grid::AbstractElementGrid,f;unit=NoUnits) =
@@ -188,6 +205,12 @@ end
 
 
 
+"""
+    ketbra(left, right)
+
+Return the nodal array of the pointwise product of the complex
+conjugate of `left` and `right` on compatible grids.
+"""
 function ketbra(qs1::QuantumState{TA1, T1, N}, qs2::QuantumState{TA2, T2, N}) where{TA1, T1, TA2, T2, N}
     check_grid(get_elementgrid(qs1), get_elementgrid(qs2))
     _f(x,y) = conj(x) * y
@@ -211,6 +234,7 @@ end
 
 LinearAlgebra.norm(qs::QuantumState) = sqrt(real(braket(qs,qs)))
 
+"""Scale a Galerkin state in place to unit norm in the active mass metric."""
 function normalize!(qs::QuantumState)
     norm_value = sqrt(real(ustrip(braket(qs,qs))))
     isfinite(norm_value) && norm_value > 0 || throw(ArgumentError("state has invalid norm"))

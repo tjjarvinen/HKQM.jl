@@ -65,11 +65,15 @@ function memory_partition(working,headroom,budget)
 end
 
 """
-    estimate_memory(grid; electron_count=2, method=:rhf, orbitals=nothing, kwargs...)
+    estimate_memory(grid; electron_count=2, method=:rhf, orbitals=nothing,
+                    budget=nothing, kwargs...)
 
 Estimate logical allocation sizes on a constructed grid. Device estimates keep
 coordinate/quadrature descriptions and small solver histories on the host.
-Allocator pools, vendor library scratch and previous retained results are excluded.
+Read byte counts such as `estimate.bytes.host` and `estimate.bytes.device`
+from the result. `budget` checks the estimate with headroom and does not
+limit runtime allocations. Allocator pools, vendor library scratch and
+previous retained results are excluded.
 """
 function estimate_memory(grid;electron_count=2,method=:rhf,orbitals=nothing,
                          coefficient_type=eltype(grid.weights),max_workspace_bytes=16MiB,

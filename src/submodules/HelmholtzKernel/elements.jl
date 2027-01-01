@@ -1,5 +1,8 @@
 abstract type AbstractElement{Dims} end
 abstract type AbstractElementArray{T,N} <: AbstractArray{T,N} end
+"""
+Abstract array of coordinates for a finite-element grid.
+"""
 abstract type AbstractElementGrid{T,N} <: AbstractArray{T,N} end
 
 Unitful.dimension(ega::AbstractElementGrid) = dimension(unit(ega))
@@ -37,6 +40,12 @@ end
 Unitful.uconvert(T, e::Element1D) = Element1D( uconvert(T, e.low),  uconvert(T, e.high) )
 Unitful.unit(e::Element1D) = unit(e.low)
 
+"""
+    element_bounds(element_or_axis)
+    element_bounds(grid, axis)
+
+Return physical boundaries, including interior boundaries for a composite axis.
+"""
 element_bounds(e::Element1D) = (e.low, e.high)
 
 """
@@ -132,6 +141,11 @@ end
 
 ## Elementgrids. These can be used as basis
 
+"""
+    ElementGridLegendre([T=Float64], element, n)
+
+Put `n` Gauss–Legendre nodes inside a one-dimensional element.
+"""
 struct ElementGridLegendre{T} <: AbstractElementGrid{T, 1}
     basis::GaussLegendre{T}
     element::Element1D
@@ -145,6 +159,11 @@ struct ElementGridLegendre{T} <: AbstractElementGrid{T, 1}
     end
 end
 
+"""
+    ElementGridLobatto([T=Float64], element, n)
+
+Put `n` Gauss–Lobatto nodes on a one-dimensional element, including both endpoints.
+"""
 struct ElementGridLobatto{T} <: AbstractElementGrid{T, 1}
     basis::LobattoLegendre{T}
     element::Element1D
@@ -173,6 +192,11 @@ Base.size(eg::Union{ElementGridLegendre, ElementGridLobatto}) = size(eg.basis.no
 
 Unitful.unit(eg::Union{ElementGridLegendre, ElementGridLobatto}) = unit(get_element(eg))
 
+"""
+    convert_variable_type(T, axis_or_element_grid)
+
+Rebuild the interpolation grid in number type `T` using the same physical boundaries.
+"""
 convert_variable_type(T, eg::ElementGridLegendre) = ElementGridLegendre(T, get_element(eg), length(eg))
 convert_variable_type(T, eg::ElementGridLobatto) = ElementGridLobatto(T, get_element(eg), length(eg)) 
 
@@ -183,13 +207,29 @@ function element_size(eg::AbstractElementGrid{<:Any, 1})
     return high - low 
 end
 
+"""
+    get_derivative_matrix(axis_grid)
+    get_derivative_matrix(grid, axis[, order])
+
+Return the nodal differentiation matrix along an axis. Higher orders are
+powers of that matrix.
+"""
 get_derivative_matrix(eg::Union{ElementGridLegendre, ElementGridLobatto}) = eg.basis.D / eg.scaling
+"""
+    get_weight(grid[, axis])
+
+Return quadrature weights as numerical values in native coordinates. For
+a tensor grid, omitting `axis` gives the full product weights.
+"""
 get_weight(eg::Union{ElementGridLegendre, ElementGridLobatto}) = eg.basis.weights * eg.scaling
 
 function element_size(eg::Union{ElementGridLegendre{T}, ElementGridLobatto{T}}) where {T}
     T(ustrip(element_size(eg.element))) * unit(eg)
 end 
 
+"""
+Return the physical element underlying a single-element interpolation grid.
+"""
 get_element(eg::Union{ElementGridLegendre, ElementGridLobatto}) = eg.element
 
 # Used to interpolate. Need to calculate some values u and then value(s) at r can be calculated
@@ -204,6 +244,11 @@ polynomial_degree(eg::Union{ElementGridLegendre, ElementGridLobatto}) =
 
 ## These combine several elements. They are the main building blocks for basis
 
+"""
+    ElementGridVectorLegendre([T=Float64], edges::ElementVector, npoints)
+
+Build an axis with Gauss–Legendre nodes inside each element.
+"""
 struct ElementGridVectorLegendre{T} <: AbstractElementGrid{T, 1}
     elements::Vector{ElementGridLegendre{T}}
     index::Vector{Pair{Int,Int}}
@@ -228,6 +273,12 @@ struct ElementGridVectorLegendre{T} <: AbstractElementGrid{T, 1}
     end
 end
 
+"""
+    ElementGridVectorLobatto([T=Float64], edges::ElementVector, npoints)
+
+Build an axis with Gauss–Lobatto nodes, sharing the adjacent endpoints.
+Use one local node count or provide one count per element.
+"""
 struct ElementGridVectorLobatto{T} <: AbstractElementGrid{T, 1}
     elements::Vector{ElementGridLobatto{T}}
     index::Vector{Pair{Int,Int}}
@@ -374,8 +425,8 @@ end
 ## Multidimensional element grids
 
 """
-    ElementGridArray(x, y, z; tgrid, kernel_type, precision=256, ntasks,
-                     mass_matrix=:lumped, tail_correction=false)
+    ElementGridArray(x, y, z; array_type=Array, tgrid=nothing, kernel_type,
+                     precision=256, ntasks, mass_matrix=:exact, tail_correction=false)
 
 Cache axis kernels for spatial element vectors that share a native length unit
 and coordinate type. The default is the segmented physical rule from
@@ -383,8 +434,10 @@ and coordinate type. The default is the segmented physical rule from
 defaults to the coordinate type. Construction precision is in bits, with guard
 bits added for cancellation in the primitive recursion.
 
-Use `mass_matrix=:exact` to cache exact Lobatto mass factorizations. Legendre
-projection uses the quadrature diagonal for either option.
+Exact Lobatto mass is the default. Choose `mass_matrix=:lumped` for the
+diagonal nodal metric. Legendre projection uses the quadrature diagonal in
+either mode. `array_type` controls the backend for kernels and coefficient
+storage. `tail_correction=true` requires auxiliary cutoff metadata.
 """
 struct ElementGridArray{T,TV,TA,N,K,W,M,Q,S,A,R} <: AbstractElementGrid{SVector{N,T}, N}
     elements::Vector{AbstractElementGrid{T, 1}}
@@ -616,6 +669,16 @@ function axis_counts(counts,minimum,name)
     return Int.(values)
 end
 
+"""
+    ElementGridSymmetricBox([T=Float64], side; nelements=4, npoints=9, kwargs...)
+
+Build a cubic Lobatto grid from `-side/2` to `side/2` on each axis. A
+unitful side sets the native coordinate unit. `nelements` and `npoints`
+each accept an integer or a tuple of three axis counts. With uniform
+degree each axis has `nelements * (npoints - 1) + 1` distinct nodes.
+Keywords such as `mass_matrix`, `array_type`, `tgrid` and
+`tail_correction` are forwarded to `ElementGridArray`.
+"""
 function ElementGridSymmetricBox(T::Type{<:AbstractFloat}, a;
                                  nelements=4, npoints=9, kwargs...)
     isfinite(a) && a > zero(a) || throw(ArgumentError("box side length must be finite and positive"))

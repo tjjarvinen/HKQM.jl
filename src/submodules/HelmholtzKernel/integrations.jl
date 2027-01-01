@@ -1,6 +1,14 @@
 
 ## Integral
 
+"""
+    integrate(grid, data)
+    integrate(field::ScalarField)
+
+Integrate nodal values using grid quadrature weights. The array method
+returns the numerical integral in native coordinates. The field method
+includes the field and volume units.
+"""
 function integrate(
     ega::AbstractElementGrid{T, 3}, 
     data::AbstractArray{Tt, 3}
@@ -15,6 +23,11 @@ end
 
 ## Derivatives
 
+"""
+    derivative_x!(out, grid, data; order=1)
+
+Write `derivative_x(grid, data; order)` to a separate destination array.
+"""
 function derivative_x!(
     out::AbstractArray{Tt, 3},
     ega::AbstractElementGrid{T, 3},
@@ -28,6 +41,12 @@ function derivative_x!(
 end
 
 
+"""
+    derivative_x(grid, data; order=1)
+
+Apply the x-axis nodal differentiation matrix to the coefficient array.
+`order` is the power of the differentiation matrix.
+"""
 function derivative_x(
     ega::AbstractElementGrid{T, 3},
     data::AbstractArray{Tt, 3};
@@ -38,6 +57,11 @@ function derivative_x(
 end
 
 
+"""
+    derivative_y!(tmp, out, grid, data; order=1)
+
+Write `derivative_y(grid, data; order)` to a separate destination array. Use a separate scratch array `tmp`.
+"""
 function derivative_y!(
     tmp::AbstractArray{Tt, 3},
     out::AbstractArray{Tt, 3},
@@ -62,6 +86,12 @@ function derivative_y!(
     return out
 end
 
+"""
+    derivative_y(grid, data; order=1)
+
+Apply the y-axis nodal differentiation matrix to the coefficient array.
+`order` is the power of the differentiation matrix.
+"""
 function derivative_y(
     ega::AbstractElementGrid{T, 3},
     data::AbstractArray{Tt, 3};
@@ -73,6 +103,11 @@ function derivative_y(
 end
 
 
+"""
+    derivative_z!(out, grid, data; order=1)
+
+Write `derivative_z(grid, data; order)` to a separate destination array.
+"""
 function derivative_z!(
     out::AbstractArray{Tt, 3},
     ega::AbstractElementGrid{T, 3},
@@ -86,6 +121,12 @@ function derivative_z!(
 end
 
 
+"""
+    derivative_z(grid, data; order=1)
+
+Apply the z-axis nodal differentiation matrix to the coefficient array.
+`order` is the power of the differentiation matrix.
+"""
 function derivative_z(
     ega::AbstractElementGrid{T, 3},
     data::AbstractArray{Tt, 3};
@@ -96,6 +137,12 @@ function derivative_z(
 end
 
 
+"""
+    laplacian!(tmp, out, grid, data)
+
+Write the nodal Laplacian to `out` using a separate scratch array `tmp`.
+The input, destination and scratch arrays must be distinct.
+"""
 function laplacian!(
     tmp::AbstractArray{Tt, 3},
     out::AbstractArray{Tt, 3},
@@ -112,6 +159,11 @@ function laplacian!(
 end
 
 
+"""
+    laplacian(grid, data)
+
+Sum the three second-order nodal derivatives of a coefficient array.
+"""
 function laplacian(
     ega::AbstractElementGrid{T, 3}, 
     data::AbstractArray{Tt, 3}
@@ -125,6 +177,12 @@ end
 
 ##
 
+"""
+    apply_transformation(data, tx, ty, tz; correction=true)
+
+Apply three collocation transformation tensors with a shared auxiliary rule.
+`correction` enables the local cutoff correction.
+"""
 function apply_transformation(
     data::AbstractArray{Ta,3},
     tx::Tr,

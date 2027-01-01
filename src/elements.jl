@@ -33,6 +33,9 @@ end
 Unitful.uconvert(T, e::Element1D) = Element1D( uconvert(T, e.low),  uconvert(T, e.high) )
 Unitful.unit(e::Element1D) = unit(e.low)
 
+"""
+Return physical endpoints of an element or boundary coordinates of a top-level grid axis.
+"""
 element_bounds(e::Element1D) = (e.low, e.high)
 
 """
@@ -156,6 +159,9 @@ zgrid(egsb::AbstractElementGridSymmetricBox) = get_1d_grid(egsb)
 ## 1D grids
 # Plan is to build noncubic grids based on these
 
+"""
+Top-level grid for Gauss–Legendre interpolation on one element.
+"""
 struct ElementGridLegendre{T} <: AbstractElementGrid{T, 1}
     basis::GaussLegendre{T}
     element::Element1D
@@ -175,6 +181,9 @@ struct ElementGridLegendre{T} <: AbstractElementGrid{T, 1}
     end
 end
 
+"""
+Top-level grid for Gauss–Lobatto interpolation on one element.
+"""
 struct ElementGridLobatto{T} <: AbstractElementGrid{T, 1}
     basis::LobattoLegendre{T}
     element::Element1D
@@ -217,8 +226,14 @@ function element_size(eg::AbstractElementGrid{<:Any, 1})
     return high - low 
 end
 
+"""
+Return quadrature weights for an element or axis of a top-level grid.
+"""
 get_weight(eg::Union{ElementGridLegendre, ElementGridLobatto}) = eg.basis.weights * eg.scaling
 getweight(egv::ElementGridLegendre) = get_weight(egv)  # Remove this later
+"""
+Return the nodal differentiation matrix for an element or axis of a top-level grid.
+"""
 get_derivative_matrix(eg::Union{ElementGridLegendre, ElementGridLobatto}) = eg.basis.D / eg.scaling
 function element_size(eg::Union{ElementGridLegendre{T}, ElementGridLobatto{T}}) where {T}
     T(element_size(eg.element))
@@ -234,6 +249,9 @@ end
 
 ##
 
+"""
+Top-level axis made by concatenating Legendre element grids.
+"""
 struct ElementGridVectorLegendre{T} <: AbstractElementGrid{T, 1}
     elements::Vector{ElementGridLegendre{T}}
     index::Vector{Pair{Int,Int}}
@@ -258,6 +276,9 @@ struct ElementGridVectorLegendre{T} <: AbstractElementGrid{T, 1}
     end
 end
 
+"""
+Top-level axis made by joining Lobatto element grids at shared endpoints.
+"""
 struct ElementGridVectorLobatto{T} <: AbstractElementGrid{T, 1}
     elements::Vector{ElementGridLobatto{T}}
     index::Vector{Pair{Int,Int}}
@@ -394,6 +415,9 @@ end
 
 ##
 
+"""
+Tensor product of axes in the top-level grid interface.
+"""
 struct ElementGridArray{T,TV,TA,N} <: AbstractElementGrid{SVector{N,T}, N}
     elements::Vector{AbstractElementGrid{T, 1}}
     derivatives::Vector{TA}
@@ -444,6 +468,9 @@ element_size(ega::ElementGridArray, i::Int) = element_size(ega.elements[i])
 ##
 
 
+"""
+Top-level grid axis that retains separate local node and element indices.
+"""
 struct ElementGridVector{T} <: AbstractElementGrid{T, 2}
     elements::Vector{ElementGridLegendre{T}}
     function ElementGridVector(ev::ElementVector, ng)
@@ -486,6 +513,11 @@ element_size(egv::ElementGridVector, T::DataType) = sum( element_size.(egv.eleme
 
 ##
 
+"""
+    ElementGridSymmetricBox([T=Float64], side, nelements, npoints)
+
+Construct the top-level element-local box grid of the given full side length.
+"""
 struct ElementGridSymmetricBox{T} <: AbstractElementGridSymmetricBox{T}
     egv::ElementGridVector{T}
 end

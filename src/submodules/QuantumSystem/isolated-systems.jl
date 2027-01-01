@@ -168,14 +168,18 @@ function isolated_inputs(system,grid,potential,charge,electron_count)
 end
 
 """
-    electronic_structure(system; grid, nuclear_potential, charge, electron_count,
-                         initial_orbitals, initial=:gaussian, functional=nothing, extra_potential,
-                         sources=(), local_options=(;), kwargs...)
+    electronic_structure(system; nuclear_potential, grid=nothing, grid_options=(;),
+                         initial_states=nothing, initialization=nothing, functional=nothing, ...)
 
 Solve one electron with `eigensolve`, or a positive even occupation with
-`rhf` or `dft` when a functional is supplied. Supply a 3D Lobatto grid and a nuclear model or resolved potential.
-RHF also accepts `initial=:noninteracting`, using the same seeds for the
-initial one-electron solve. `initial_orbitals` overrides the Gaussian block.
+`rhf` or `dft` when a functional is supplied. Choose a nuclear model or
+resolved potential. Supply a 3D Lobatto grid or use `grid_options` to configure
+automatic grid generation. The geometry is neutral by default. An integer
+`charge` changes the inferred electron count.
+
+Use `initial_states` for compatible trial states or a prior result. For
+restricted SCF, `initialization=:noninteracting` prepares the trial block
+with a one-electron solve before starting SCF.
 `local_options` go to `LocalPotential` and remaining solver controls go to
 the selected solver. Static `sources` and `extra_potential` enter only the
 electron Hamiltonian.
@@ -189,9 +193,30 @@ function electronic_structure(system::AbstractSystem;grid=nothing,nuclear_potent
 end
 
 """
-    rhf(system::AtomsBase.AbstractSystem; grid, nuclear_potential, kwargs...)
+    rhf(system; nuclear_potential, grid=nothing, grid_options=(;),
+        initial_states=nothing, local_options=(;), kwargs...)
 
-Closed-shell entry point for the same isolated input as `electronic_structure`.
+Solve restricted Hartree–Fock for an isolated AtomsBase system with two
+electrons per occupied spatial orbital. Choose a nuclear model such as
+`Harrison(c=0.4u"bohr")`. When `grid` is omitted, `grid_options` passes
+options such as `target_width`, `padding`, and `npoints` to `generate_grid`.
+Supply compatible `initial_states` or a prior result to override the
+generated guesses.
+
+`local_options` is a named tuple forwarded to `LocalPotential` for the
+external potential, including the nuclear attraction. For example,
+`local_options=(; quadrature=8)` uses eight Gauss–Legendre quadrature
+nodes per element along each axis on an exact-mass grid. A three-tuple
+sets the count separately for x, y, and z. Each count must be at least
+the number of interpolation nodes per element along that axis.
+A lumped grid uses its Lobatto nodes for this operation. This setting
+controls integration of the local potential. The grid's `npoints` sets
+the interpolation basis, and the Green kernel uses its own auxiliary rule.
+`max_workspace_bytes` bounds the local-potential workspace.
+
+See `electronic_structure` for charge and occupation options. The remaining
+solver keywords, including `shift`, `damping` and the convergence tolerances,
+are the same as for `rhf(h, initial_states)`.
 """
 function rhf(system::AbstractSystem;grid=nothing,nuclear_potential=nothing,charge=nothing,
              electron_count=nothing,grid_options=(;),kwargs...)
@@ -204,11 +229,16 @@ function rhf(system::AbstractSystem;grid=nothing,nuclear_potential=nothing,charg
 end
 
 """
-    dft(system::AtomsBase.AbstractSystem; grid, nuclear_potential, functional, kwargs...)
+    dft(system; nuclear_potential, functional, grid=nothing, grid_options=(;),
+        initial_states=nothing, local_options=(;), kwargs...)
 
-Solve a positive even electron count on an explicit Lobatto grid. Accepts the
-isolated geometry, nuclear model, initial orbitals and external-field controls
-of `electronic_structure`. The total includes point nuclear repulsion.
+Solve a positive even electron count on an explicit or automatically generated
+Lobatto grid. Accepts the isolated geometry, nuclear model, initial orbitals
+and external-field controls of `electronic_structure`. As in isolated
+`rhf`, `local_options` controls the external potential quadrature and
+workspace. `xc_quadrature` and `xc_batch_size` separately control XC
+integration. Pass a compatible RHF result as `initial_states` to start from
+its occupied orbitals. The total includes point nuclear repulsion.
 """
 function dft(system::AbstractSystem;grid=nothing,nuclear_potential=nothing,functional,charge=nothing,
              electron_count=nothing,grid_options=(;),kwargs...)

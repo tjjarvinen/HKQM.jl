@@ -8,10 +8,7 @@ makedocs(
         "Introduction" => "index.md",
         "Getting started" => "guide.md",
         "Electronic structure" => "electronic-structure.md",
-        "Magnetic currents" => [
-            "Current and response" => "magnetic-calculations.md",
-            "Six-center Gaussian ring" => "magnetic-ring.md",
-        ],
+        "Magnetic calculations" => "magnetic-calculations.md",
         "Visualization" => "visualization.md",
         "Numerical settings" => "numerical-settings.md",
         "Theory" => [
@@ -21,6 +18,7 @@ makedocs(
             "Electronic structure" => "electronic-theory.md",
             "Magnetic response" => "magnetic-theory.md",
         ],
+        "Examples" => "magnetic-ring.md",
     ],
 )
 

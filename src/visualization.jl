@@ -22,6 +22,89 @@ for name in (:plot_grid,:plot_grid!,:plot_wave_function,:plot_wave_function!,
     end
 end
 
+"""
+    plot_grid(grid; plane=:xy, position=nothing, index=nothing, kwargs...)
+
+Plot a slice of the element grid. Select a coordinate or node index along
+the normal axis. Returns the figure, axis and plot. Requires a Makie backend.
+"""
+plot_grid
+
+"""
+    plot_grid!(axis, grid; kwargs...)
+
+Draw the grid slice on an existing Makie axis. See `plot_grid` for slice selection.
+"""
+plot_grid!
+
+"""
+    plot_scalar_field(field; mode=:slice, plane=:xy, position=nothing, kwargs...)
+
+Plot nodal scalar data with Makie. Slice and contour modes use the nearest
+node to `position`, specified in native lengths or with explicit units.
+Use `stride` to subsample, or `mode=:isosurface` for a 3D view.
+Returns the figure, axis and plot.
+"""
+plot_scalar_field
+
+"""
+    plot_scalar_field!(axis, field; kwargs...)
+
+Add a scalar field layer to an existing Makie axis. See `plot_scalar_field`.
+"""
+plot_scalar_field!
+
+"""
+    plot_wave_function(state; mode=:slice, component=:auto, kwargs...)
+
+Plot an orbital with Makie. Choose a complex component such as `:real`,
+`:imag` or `:magnitude`. Use `mode=:isosurface` for the spatial shape
+or use `plane` and `position` for a slice. Returns the figure, axis and plot.
+"""
+plot_wave_function
+
+"""
+    plot_wave_function!(axis, state; kwargs...)
+
+Add an orbital to an existing Makie axis. See `plot_wave_function`.
+"""
+plot_wave_function!
+
+"""
+    plot_vector_field(field; mode=:arrows, dimension=2, plane=:xy, kwargs...)
+
+Plot arrows or streamlines with Makie. In two dimensions, `position` or
+`index` selects a slice. `stride` controls arrow sampling. Supply `system`
+or `centers` for a geometry overlay. Returns the figure, axis and plot.
+"""
+plot_vector_field
+
+"""
+    plot_vector_field!(axis, field; kwargs...)
+
+Add a vector field layer to an existing Makie axis. See `plot_vector_field`.
+"""
+plot_vector_field!
+
+"""
+    plot_current(input; orbital=nothing, component=:total, kwargs...)
+
+Plot a current field or the current extracted from a magnetic response.
+Select a Cartesian slice with `plane` and `position`. Use `circulation=:signed`
+to color arrows by azimuthal current, with `circulation_axis` specifying
+the axis or defaulting to response metadata. `centers` or `system` overlays
+the geometry. Returns the figure, axis and plot. Requires a Makie backend.
+"""
+plot_current
+
+"""
+    plot_current!(axis, input; kwargs...)
+
+Add current to an existing Makie axis. See `plot_current` for orbital,
+component and circulation controls.
+"""
+plot_current!
+
 const VTKNumber = Union{Float32,Float64,Int8,UInt8,Int16,UInt16,Int32,UInt32,Int64,UInt64}
 host_values(a::Array) = a
 host_values(a) = Array(a)

@@ -195,6 +195,9 @@ the origin of grid is not specified. Which is equal to origin at 0,0,0.
 grid1d(ceg::CubicElementGrid) = [x+X for x in ceg.gpoints, X in ceg.ecenters ]
 
 
+"""
+Return the one-dimensional grid along an axis of a top-level box or cubic grid.
+"""
 function get_1d_grid(ceg::CubicElementGrid, i=1::Int)
     return ElementGridVector(ElementVector(ceg, i), size(ceg, i))
 end

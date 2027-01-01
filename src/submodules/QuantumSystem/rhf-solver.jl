@@ -1,7 +1,9 @@
 """
 A closed-shell RHF approximation and its convergence diagnostics. Energies
-and residuals carry hartree units. History entries describe the current block
-before its next update. Iterations count accepted occupied-block updates.
+and residuals carry hartree units. Use `status` for the termination reason
+and `diagnostics.residual` for the final block residual. The `energy` named
+tuple holds the electronic energy components. History entries describe the
+current block before its next update. `iterations` counts accepted updates.
 """
 struct RHFResult{S,E,C,H,D}
     occupied::S
@@ -70,8 +72,9 @@ end
 Solve for a closed shell with two electrons per supplied spatial orbital.
 The input states are copied. The outer residual is the active-metric block
 norm, and overlap change is the sine of the largest occupied principal angle.
-Energy parameters are in hartree. A tolerance of `nothing` disables that
-criterion. The nested strategy forwards `inner_options` to `eigensolve`;
+Energy parameters are in hartree. The negative `shift` sets the numerical
+preconditioner, `damping` scales the update, and `verbosity=0` suppresses
+progress output. A tolerance of `nothing` disables that criterion. The nested strategy forwards `inner_options` to `eigensolve`;
 an inexact inner solution can be accepted with `allow_inexact_inner=true`.
 `exterior_energy` is the reference for the final occupied binding check.
 """
@@ -385,7 +388,14 @@ end
 
 Solve restricted LDA, GGA or global hybrid GGA using the same solver options
 and bound-state conventions as `rhf`. An explicit initial block carries two
-electrons per orbital. The electron-count form initializes with `eigensolve`.
+electrons per orbital. The electron-count form initializes with `eigensolve`
+by default when it generates the guesses.
+
+Supply a functional identifier such as `:b3lyp` or an `XCFunctional`.
+`xc_quadrature` sets the exact-mass Gauss–Legendre node count per element
+axis, and `xc_batch_size` sets how many elements are evaluated in a batch.
+With device arrays, use `XCFunctional(:b3lyp; mode=:staged)` to evaluate
+XC on the CPU, or supply `xc_library` with a configured device library.
 """
 dft(h::LocalHamiltonian,states;functional,kwargs...) =
     scf_with_states(h,states,required_functional(functional);kwargs...)

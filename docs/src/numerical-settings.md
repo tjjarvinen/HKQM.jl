@@ -1,83 +1,92 @@
 # Numerical settings
 
-## Choose a grid around the geometry
+## Choose a starting grid
 
-For an isolated geometry, `generate_grid` uses the requested element width
-and adds padding around the atoms. This example starts from the same
-1.4-bohr H₂ geometry used in the [electronic structure lesson](electronic-structure.md).
+For a molecule, `generate_grid` pads the geometry's bounding box and
+divides each axis into equal elements within the target maximum width.
+The `:low`, `:medium` and `:high` resolution presets target widths of
+4, 3 and 2 bohr. Padding presets add 4, 6 and 8 bohr on each side.
+Both default to `:medium` and the local node count defaults to nine.
+Override widths or padding with one length or a three-axis tuple.
+
+For the `molecule` from [Electronic structure](@ref), an automatic
+starting grid can be constructed separately. The molecular solvers also
+take these settings in `grid_options` when `grid` is omitted.
 
 ```julia
-using AtomsBase, HKQM.HelmholtzKernel, HKQM.QuantumSystem
-using Unitful, UnitfulAtomic
-
-positions = ([0, 0, -0.7] .* u"bohr", [0, 0, 0.7] .* u"bohr")
-molecule = isolated_system([Atom(:H, position) for position in positions])
-
-molecular_grid = generate_grid(
-    molecule; target_width=2u"bohr", padding=8u"bohr", npoints=9,
-)
-size(molecular_grid)
+auto_grid = generate_grid(molecule; target_width=2u"bohr", padding=:medium, npoints=5)
+size(auto_grid)
 ```
 
-Increase the padding at comparable element width to test the boundary.
-Refine the elements or raise the degree to resolve features while keeping
-the physical domain fixed. Compare the quantity of interest, the solver
-status, and the residuals across grids.
+## Test one source of error at a time
 
-The exact mass metric is the default. `mass_matrix=:lumped` uses
-diagonal nodal weights and changes the projected operators. Local
-Gauss–Legendre quadrature controls products on exact-mass grids.
-Auxiliary quadrature for the Green operator uses a separate
-one-dimensional rule. Start with the segmented default and use
-`poisson_accuracy` and `helmholtz_accuracy` to inspect Gaussian errors on
-the actual grid. Vary the rule and cutoff independently when isolating
-kernel error. See the [integration theory](kernel-integration.md) for
-the optional leading tail.
+| Error source | What to vary or inspect |
+| --- | --- |
+| Finite box | Increase padding at a similar element width. Compare orbital amplitudes near the outer faces, energies and the property of interest on the same physical region. |
+| Spatial resolution | Reduce element widths or raise the element degree on a fixed box and with a fixed nuclear model. |
+| Nuclear regularization | Reduce smoothing only after the fixed-model calculation is resolved. Repeat spatial checks at the new scale. |
+| Local, product and XC quadrature | On the same grid, vary the quadrature for local potential, orbital products or XC. For instance, change `local_options=(; quadrature=8)` or `xc_quadrature=8` separately. The lumped metric uses nodal quadrature where collocation applies. |
+| Green operator | Improve the auxiliary rule at fixed cutoff first. Then change cutoff and compare the effect of the [leading tail correction](@ref gaussian-tail). |
+| Iterations | Tighten the orbital residual tolerance or increase response sweep count and compare the actual observable. |
 
-Coordinates and coefficients can use Float32 or Float64 in the modern
-electronic solvers. `kernel_type` controls kernel storage separately.
-`precision` is the baseline BigFloat working precision in bits for building
-the spatial factors. Libxc evaluates in Float64. SCF requires XC energy and
-first derivatives. First-order self-consistent response also requires
-second derivatives. Use `xc_metadata` to inspect library capabilities.
+`poisson_accuracy(grid)` and `helmholtz_accuracy(grid; k=1.2u"bohr^-1")`
+compare the actual grid and kernels with Gaussian references. They test
+Green operations on those sources. Molecular accuracy also depends on the
+chosen Hamiltonian, basis and solver.
 
-## Estimate memory and set a workspace limit
+If a candidate is unbound, inspect its energy relative to the exterior
+potential and verify the trial space and box. Large residuals can indicate
+a poor initial symmetry block or an unstable step. Try smaller damping
+or a more negative shift, then check the history before increasing
+`maxiter`. Setting `verbosity=1` exposes progress. `residual_tol` tests
+the orbital equations for the residual update, while `energy_tol` and
+`subspace_tol` test changes between sweeps. Setting either of the latter
+to `nothing` disables that criterion. A large response tangent residual
+calls for checking the reference and the response step, and then testing
+more sweeps. Poor continuity can persist after residual convergence.
+Check the spatial grid and gauge separately.
 
-Estimate the storage needed for a two-electron DFT calculation on the
-molecular grid. Convert the host estimate from bytes to GiB.
+## Select precision and estimate memory
+
+The grid number type controls coordinate precision and the default
+coefficient and kernel types. `kernel_type` changes the stored Gaussian
+factors. `precision` sets the baseline BigFloat construction precision in
+bits, before guard precision and storage rounding. Green operations can
+use more general floating types, including BigFloat on the CPU. Complete
+eigensolve and restricted SCF require Float32 or Float64 real components,
+with the corresponding complex types for complex states. First-order
+response adds one tangent per real component. Libxc evaluates in Float64.
+DFT requires XC energies and first derivatives, and differentiated XC
+action requires second derivatives. Inspect availability with `xc_metadata`.
 
 ```julia
 using HKQM: MiB, GiB
 
-estimate = estimate_memory(molecular_grid; method=:dft, electron_count=2)
+estimate = estimate_memory(auto_grid; method=:dft, electron_count=2, budget=2GiB)
 host_GiB = estimate.bytes.host / GiB
+bounded_potential = LocalPotential(well; max_workspace_bytes=16MiB)
 ```
 
-This logical estimate excludes runtime pools, prior results and vendor
-workspaces. Complex coefficients and first-order response tangents add
-field-sized lanes. Set a limit on the local multiplication workspace when
-constructing the potential.
+A MiB is 2²⁰ bytes and a GiB is 2³⁰ bytes. The estimator budget checks a
+logical allocation estimate with headroom. It does not impose a process
+memory limit. Actual memory includes allocator pools, retained results
+and vendor workspace. Complex response adds tangent fields and scratch
+beyond a complex SCF estimate. The local workspace limit covers local
+interpolation rules, cached samples and lane buffers. Projection and
+Green scratch are separate. Use `xc_batch_size` to tune XC batch storage.
+A grid that fits in memory can still be too large for full SCF or response.
 
-```julia
-well_energy(x, y, z) = -exp(-(x^2 + y^2 + z^2))
-bounded_potential = LocalPotential(well_energy; max_workspace_bytes=16 * MiB)
-```
+## [CPU and device execution](@id device-execution)
 
-The limit covers local interpolation rules, cached samples and lane
-buffers. Projection, Green scratch and XC batches have separate storage.
-Use `xc_batch_size` to set the XC batch capacity.
-
-## Transfer a calculation to a device
-
-With AMDGPU or CUDA installed, the array type sets the execution backend.
-Continue from the converged `bound_state` and its `hamiltonian` in the
-[one-electron example](electronic-structure.md#Define-a-custom-one-electron-Hamiltonian).
-Copy that grid and its orbital to the device to seed a two-electron DFT
-calculation on the same Hamiltonian. This AMDGPU example explicitly
-stages Libxc evaluation on the CPU.
+CPU arrays are the default. Use Julia's `--threads` and control BLAS
+threads separately when benchmarking to avoid oversubscribing the CPU.
+For a supported device, install its array package, such as
+`Pkg.add("AMDGPU")`. Set `array_type=ROCArray` when constructing the grid,
+or transfer the factors and state block used above.
 
 ```julia
 using AMDGPU
+AMDGPU.functional() && !isempty(AMDGPU.devices()) || error("A functional AMDGPU device is required")
 AMDGPU.allowscalar(false)
 
 host_grid = get_elementgrid(bound_state)
@@ -85,28 +94,16 @@ device_grid = ElementGridArray(host_grid; array_type=ROCArray)
 device_states = get_states(bound_state, device_grid)
 ```
 
-The orbitals and operator applications use device arrays. CPU Libxc
-receives density batches and returns the XC derivatives to the device.
+This changes storage while preserving the representation. To rebuild
+factors at another number type, use `ElementGridArray(Float32, host_grid)`,
+for example. Segmented auxiliary quadrature is rebuilt at the new
+precision. An explicit rule retains the input accuracy.
 
-```julia
-functional = XCFunctional(:b3lyp; mode=:staged)
-device_ks = try
-    dft(
-        hamiltonian, 2;
-        grid=device_grid,
-        initial_states=device_states,
-        functional,
-        shift=-4.5,
-        damping=0.7,
-    )
-finally
-    close(functional)
-end
-```
-
-Native Libxc follows the device array type by default and requires a
-compatible device library and a synchronized caller interop callback.
-Supply `xc_library=LibxcLibrary(path; prototype, interop)` or construct the
-functional in `mode=:native`. Missing native configuration raises an error.
-CPU-resident calculations with only Green operations offloaded are deferred.
-See the [example commands](https://github.com/tjjarvinen/HKQM.jl/tree/master/examples).
+For DFT on device arrays, explicitly choose `XCFunctional(:b3lyp;
+mode=:staged)` to transfer XC batches to CPU Libxc and return derivatives
+to the device. Close the functional after use. SCF operators and orbital
+arrays stay on the device. The native policy requires a compatible device
+Libxc library and synchronized interop callback, supplied through
+`LibxcLibrary(path; prototype, interop)` and `xc_library`, or through a
+configured native functional. Missing native configuration raises an error.
+See [Examples](@ref) for a staged AMDGPU script.

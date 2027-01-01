@@ -1,3 +1,6 @@
+"""
+Base type for operators on Galerkin states. The parameter is the number of components.
+"""
 abstract type AbstractOperator{N} end
 abstract type GridFixedOperator{N} <: AbstractOperator{N} end
 abstract type AbstractCompositeOperator{N} <: AbstractOperator{N} end
@@ -78,6 +81,17 @@ end
 
 ## ScalarField
 
+"""
+    ScalarField(grid, values; unit=NoUnits)
+    ScalarField(grid, f; unit=NoUnits)
+    ScalarField(state::QuantumState)
+    ScalarField(grid, field::ScalarField)
+
+Represent a scalar by nodal samples and a common physical unit. A callable
+receives stripped native coordinates. Array and state constructors share
+the underlying coefficients. The grid-and-field form copies coefficients
+between equivalent bases, and arithmetic between fields acts pointwise.
+"""
 struct ScalarField{TA, T, D}
     elementgrid::AbstractElementGrid
     vals::TA
@@ -246,6 +260,12 @@ end
 
 ## VectorOperator
 
+"""
+    VectorOperator(operators)
+    VectorOperator(operators...)
+
+Group compatible scalar operators into a vector operator.
+"""
 struct VectorOperator{N} <: AbstractOperator{N}
     operators::Vector{AbstractOperator{1}}
     function VectorOperator(op::AbstractVector{<:AbstractOperator{1}})
@@ -311,6 +331,12 @@ Base.:(-)(a::VectorOperator) = VectorOperator(-a.operators)
 
 ## Position operator
 
+"""
+    position_operator(grid[, axis])
+
+Construct multiplication by the coordinate along `axis` (1–3), or return
+a vector operator for all axes.
+"""
 function position_operator(ega::ElementGridArray, i)
     coordinate = ega.r[i]
     shape = ntuple(d -> d == i ? length(coordinate) : 1, ndims(ega))
@@ -329,6 +355,11 @@ end
 ## Derivative operators
 
 
+"""
+    DerivativeOperator(axis, order)
+
+Apply a nodal derivative of the given order along axis 1, 2 or 3.
+"""
 struct DerivativeOperator <: AbstractOperator{1}
     coordinate::Int
     order::Int
@@ -359,18 +390,34 @@ Unitful.dimension(devo::DerivativeOperator) = dimension(u"m"^-devo.order)
 
 
 
+"""
+    gradient_operator(grid)
+
+Construct the vector of first-order nodal derivative operators.
+"""
 function gradient_operator(ega::AbstractElementGrid{<:Any, D}) where D
     g = [ DerivativeOperator(i, 1) for i in 1:D ]
     return VectorOperator(g)    
 end
 
 
+"""
+    momentum_operator(grid)
+
+Construct the canonical momentum operator `-im * ħ * ∇`. Supported bound
+operators can supply the grid.
+"""
 function momentum_operator(ega::AbstractElementGrid)
     return -im * u"ħ_au" * gradient_operator(ega)
 end
 
 
 
+"""
+    LaplaceOperator()
+
+Apply the sum of the three second-order nodal derivative operators.
+"""
 struct LaplaceOperator <: AbstractOperator{1} end
 
 function Base.show(io::IO, ::LaplaceOperator)
@@ -512,6 +559,12 @@ Unitful.dimension(op::OperatorProduct) = dimension(op.op1) * dimension(op.op2)
 Unitful.dimension(::AbstractHamiltonOperator) = dimension(u"J")
 
 
+"""
+    HamiltonOperatorFreeParticle(; m=1u"me_au", output_unit=u"hartree")
+
+Construct the weak kinetic operator for a positive particle mass on a
+three-dimensional Lobatto grid.
+"""
 struct HamiltonOperatorFreeParticle{T, TU} <: AbstractHamiltonOperator
     ∇²::LaplaceOperator
     m::T
@@ -539,6 +592,12 @@ end
 
 
 
+"""
+    HamiltonOperator(V; m=1u"me_au", output_unit=u"hartree")
+
+Add the weak kinetic operator to a scalar energy operator, energy-valued
+field or local potential callback.
+"""
 struct HamiltonOperator{T,TU,TV} <: AbstractHamiltonOperator
     T::HamiltonOperatorFreeParticle{T, TU}
     V::TV
@@ -565,6 +624,13 @@ Base.adjoint(op::OperatorSum) = adjoint(op.op1) + adjoint(op.op2)
 Base.adjoint(op::OperatorProduct) = adjoint(op.op2) * adjoint(op.op1)
 Base.adjoint(op::VectorOperator) = VectorOperator(adjoint.(op.operators))
 
+"""
+    HamiltonOperatorMagneticField(V, A; m=1u"me_au", q=-1u"e_au", output_unit=u"hartree")
+
+Construct the older operator-algebra form of magnetic coupling from scalar
+and vector operators. For weak magnetic actions and response use
+`MagneticHamiltonian`.
+"""
 struct HamiltonOperatorMagneticField{T,TU,TV,TA,Tq} <: AbstractHamiltonOperator
     T::HamiltonOperatorFreeParticle{T, TU}
     V::TV

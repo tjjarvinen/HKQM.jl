@@ -1,3 +1,8 @@
+"""
+Result of a fixed-iteration magnetic derivative. `last(history)` gives the
+final `primal_residual` and `tangent_residual` in numerical hartree per
+respective parameter scale. Use `current_response` to extract the field.
+"""
 struct MagneticResponse{H,S,E,D,R,U,M}
     hamiltonian::H
     states::S
@@ -194,7 +199,14 @@ cartesian_magnetic_response(h,reference;kwargs...) =
     (uniform_magnetic_response(h,reference;direction=ntuple(i -> Int(i == d),3),kwargs...)
      for d in 1:3)
 
-"""Extract one current response column, with the same selections as `current_density`."""
+"""
+    current_response(response; component=:total, orbital=nothing)
+
+Extract the charge-current derivative along the response direction.
+Choose the total, paramagnetic or diamagnetic part with `component` and
+an index or group with `orbital`. Uniform-field response has units
+equivalent to A/(m² T).
+"""
 function current_response(r::MagneticResponse;kwargs...)
     j = current_density(r.hamiltonian,r.states;occupation=r.metadata.occupation,kwargs...)
     meta = merge(j.metadata,r.metadata,(;kind=:response,parameter_scale=r.parameter_scale,
@@ -215,6 +227,20 @@ response_energy(r::MagneticResponse) = (;
 
 current_states(r::IsolatedResult) = current_states(r.solver)
 
+"""
+    uniform_magnetic_response(reference; direction, iterations=20,
+                              origin=(0,0,0), reference_tol=1e-6, kwargs...)
+
+Differentiate fixed residual updates along a uniform magnetic-field direction,
+using the Hamiltonian and interaction settings of a converged eigensolve,
+RHF, DFT or isolated-system result. A field-free reference defaults to zero
+background field. For a finite-field reference use matching field and origin
+settings. Numeric origins are in bohr. `shift` and `damping` default to the
+reference settings and can be overridden. `reference_tol` checks the initial
+primal residual in hartree.
+Inspect both primal and tangent residuals in `response.history` before using
+`current_response(response)`.
+"""
 function uniform_magnetic_response(reference::CalculationResult;direction,kwargs...)
     reference = solver_result(reference)
     reference.converged || throw(ArgumentError("magnetic response requires a converged reference"))

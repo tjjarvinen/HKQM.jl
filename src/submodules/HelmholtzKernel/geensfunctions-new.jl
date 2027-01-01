@@ -512,6 +512,7 @@ end
 
 """
     apply_poisson(grid, source; mass_matrix=grid.mass_matrix, tail_correction, workspace)
+    apply_poisson(field::ScalarField; kwargs...)
     apply_poisson!(out, grid, source; kwargs...)
 
 Apply the positive free-space Coulomb kernel to a source on the grid, solving
@@ -521,12 +522,19 @@ source units times the square of the native length unit.
 apply_poisson(grid,src; mass_matrix=grid.mass_matrix, tail_correction=grid.tail_correction, workspace=nothing) =
     apply_nodal(grid,src,nothing,mass_matrix,tail_correction,workspace)
 
+"""
+    apply_poisson!(out, grid, source; kwargs...)
+
+Write the projected result of `apply_poisson` to `out`. Source and destination
+must be distinct compatible coefficient arrays.
+"""
 apply_poisson!(out,grid::ElementGridArray,src;
                mass_matrix=grid.mass_matrix,tail_correction=grid.tail_correction,workspace=nothing) =
     apply_nodal!(out,grid,src,nothing,mass_matrix,tail_correction,workspace)
 
 """
     apply_helmholtz(grid, source, k; mass_matrix=grid.mass_matrix, tail_correction, workspace)
+    apply_helmholtz(field::ScalarField, k; kwargs...)
     apply_helmholtz!(out, grid, source, k; kwargs...)
 
 Apply the positive free-space Yukawa kernel, solving `(−Δ + k²)u = 4π f`.
@@ -536,17 +544,38 @@ length, or as a Unitful inverse length.
 apply_helmholtz(grid,src,k; mass_matrix=grid.mass_matrix, tail_correction=grid.tail_correction, workspace=nothing) =
     apply_nodal(grid,src,native_wavenumber(grid,k),mass_matrix,tail_correction,workspace)
 
+"""
+    apply_helmholtz!(out, grid, source, k; kwargs...)
+
+Write the projected result of `apply_helmholtz` to `out`. Source and destination
+must be distinct compatible coefficient arrays.
+"""
 apply_helmholtz!(out,grid::ElementGridArray,src,k;
                   mass_matrix=grid.mass_matrix,tail_correction=grid.tail_correction,workspace=nothing) =
     apply_nodal!(out,grid,src,native_wavenumber(grid,k),mass_matrix,tail_correction,workspace)
 
 kernel_normalization(::Type{T}) where T = inv(4 * typeof(real(zero(T)))(pi))
 
+"""
+    solve_poisson(grid, source; kwargs...)
+    solve_poisson(field::ScalarField; kwargs...)
+
+Approximate the free-space solution of `−Δu = f` by dividing the
+positive convolution by `4π`.
+"""
 function solve_poisson(grid,src;kwargs...)
     out = apply_poisson(grid,src;kwargs...)
     return out .*= kernel_normalization(eltype(out))
 end
 
+"""
+    solve_helmholtz(grid, source, k; kwargs...)
+    solve_helmholtz(field::ScalarField, k; kwargs...)
+
+Approximate the free-space solution of `(−Δ + k²)u = f` by dividing the
+positive convolution by `4π`.
+Supply `k` in inverse native length or as a Unitful inverse length.
+"""
 function solve_helmholtz(grid,src,k;kwargs...)
     out = apply_helmholtz(grid,src,k;kwargs...)
     return out .*= kernel_normalization(eltype(out))

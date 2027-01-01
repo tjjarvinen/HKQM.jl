@@ -38,6 +38,11 @@ end
 abstract type AbstractSlaterDeterminant{S<:QuantumState} <: AbstractVector{S} end
 
 
+"""
+    SlaterDeterminant(states)
+
+Hold a spatial orbital block for restricted calculations on a common grid.
+"""
 struct SlaterDeterminant{S<:QuantumState} <: AbstractSlaterDeterminant{S}
     orbitals::Vector{S}
 
@@ -105,6 +110,11 @@ function legacy_exchange(sd::SlaterDeterminant, i::Integer)
 end
 
 
+"""
+    fock_matrix(determinant, H)
+
+Evaluate the Fock operator matrix in the supplied occupied orbital block.
+"""
 function fock_matrix(sd::SlaterDeterminant, H::AbstractHamiltonOperator)
     J = legacy_coulomb(sd)
     F = pmap( axes(sd,1) ) do j
@@ -190,6 +200,12 @@ end
 
 
 
+"""
+    hf_energy(determinant, H[, F])
+
+Evaluate the restricted HF electronic energy from the supplied orbital
+block. An existing Fock matrix can be supplied for the older operator path.
+"""
 function hf_energy(sd::SlaterDeterminant, H::AbstractHamiltonOperator, F::AbstractMatrix)
     # The trace is invariant under occupied-space rotations.
     return sum( psi->braket(psi,H,psi), sd ) + sum( diag(F) )
@@ -200,3 +216,6 @@ function hf_energy(sd::SlaterDeterminant, H::AbstractHamiltonOperator)
     return hf_energy(sd, H, F)
 end
 Base.@deprecate scf!(sd::SlaterDeterminant,H::AbstractHamiltonOperator; kwargs...) scf(sd,H; kwargs...)
+
+"""Deprecated alias for the determinant form of `scf`. Returns a new block."""
+scf!

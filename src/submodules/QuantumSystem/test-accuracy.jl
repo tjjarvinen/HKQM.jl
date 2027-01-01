@@ -22,7 +22,9 @@ end
 Compare the nodal potential of a unit Gaussian charge against its full-space
 Coulomb potential. Alpha is in native inverse length squared, and center in
 native length. Unitful parameters are also accepted. Absolute potential errors
-and the Coulomb integral use native inverse length. Set `arrays=true` to return
+and the Coulomb integral use native inverse length. Read
+`result.metrics.max_absolute_error`, `result.metrics.relative_l2_error`
+and `result.metadata.field_unit` for reporting. Set `arrays=true` to return
 the sampled source, numerical solution and reference.
 """
 function poisson_accuracy(grid; alpha=1, center=(0,0,0),
@@ -38,6 +40,7 @@ end
 Compare the nodal Yukawa solution against a manufactured dimensionless Gaussian.
 Alpha and center follow [`poisson_accuracy`](@ref). k is in native inverse length
 or can be supplied with units. k=0 tests the manufactured Poisson case.
+The result has the same error metrics and metadata as `poisson_accuracy`.
 """
 function helmholtz_accuracy(grid; alpha=1, center=(0,0,0), k=1,
                              source_type=eltype(grid.weights), arrays=false,

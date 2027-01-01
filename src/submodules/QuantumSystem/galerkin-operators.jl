@@ -28,17 +28,11 @@ function kinetic_action!(out,H,grid,src,scratch,energy_unit)
 end
 
 """
-    LocalPotential(f; unit=u"hartree", quadrature=nothing, batch_size=1,
-                   max_workspace_bytes=16*1024^2)
-    LocalPotential(field::ScalarField; kwargs...)
+    ScalarOperator(f; unit=NoUnits, kwargs...)
+    ScalarOperator(field; kwargs...)
 
-A local multiplication operator. The callable receives three stripped native
-coordinates and can return a number in `unit` or a Unitful value. Resolved
-atomic fields receive bohr regardless of grid units. Use a single
-callable for pointwise products of functions. Multiplying two operators
-composes their projected actions. A numerical field is interpolated from the
-original elements. Exact projection uses per-element Gauss–Legendre quadrature
-with a configurable count per axis (integer or 3-tuple).
+Project multiplication by a scalar function or sampled scalar field.
+Use `LocalPotential` when the multiplier is an energy.
 """
 struct ScalarOperator{F,U,Q} <: AbstractOperator{1}
     potential::F
@@ -53,6 +47,22 @@ ScalarOperator(field::ScalarField;kwargs...) = local_potential(field,unit(field)
 ScalarOperator(grid::ElementGridArray,values::AbstractArray;unit=NoUnits,kwargs...) =
     ScalarOperator(ScalarField(grid,values;unit);kwargs...)
 
+"""
+    LocalPotential(f; unit=u"hartree", quadrature=nothing, batch_size=1,
+                   max_workspace_bytes=16*1024^2)
+    LocalPotential(field::ScalarField; kwargs...)
+
+A local multiplication operator. The callable receives three stripped native
+coordinates and can return a number in `unit` or a Unitful value. Resolved
+atomic fields receive bohr regardless of grid units. Use a single
+callable for pointwise products of functions. Multiplying two operators
+composes their projected actions. A numerical field is interpolated from the
+original elements. Exact projection uses per-element Gauss–Legendre quadrature
+with a configurable count per axis (integer or 3-tuple). Lumped mass uses
+the element's Lobatto nodes. `batch_size` controls the number of elements
+handled together, and `max_workspace_bytes` limits the local workspace.
+With `coordinate_unit` an ordinary callable can request a particular length unit.
+"""
 function LocalPotential(f;unit=u"hartree",kwargs...)
     dimension(unit) == dimension(u"hartree") ||
         throw(ArgumentError("LocalPotential requires an energy unit; use ScalarOperator for other units"))
