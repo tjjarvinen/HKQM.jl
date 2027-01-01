@@ -3,7 +3,7 @@
 M7 adds magnetic one-particle and restricted self-consistent solves in the
 modern Galerkin framework. The Hamiltonian accepts general vector potentials.
 The weak magnetic source uses the active mass metric and the existing
-field-free preconditioner. The [magnetic calculations guide](magnetic-calculations.md)
+field-free preconditioner. The [magnetic calculations guide](../../docs/src/magnetic-calculations.md)
 covers the sign and unit conventions, finite-box status, ForwardDiff workflow,
 current analysis and optional visualization.
 
@@ -137,8 +137,8 @@ decomposition are deferred.
 ```sh
 JULIA_NUM_THREADS=2 OPENBLAS_NUM_THREADS=1 julia --project test/runtests.jl
 JULIA_NUM_THREADS=2 OPENBLAS_NUM_THREADS=1 julia -O1 --project benchmark/milestone7.jl
-HKQM_MAGNETIC_OUTPUT=magnetic-output julia --project examples/magnetic-ring.jl --plot --square --response-sweep
-python3 examples/validate-current-vtr.py magnetic-output/ring-6.vtr magnetic-output/ring-4.vtr
+HKQM_MAGNETIC_OUTPUT=magnetic-output julia --project development/examples/magnetic-ring-m7.jl --plot --square --response-sweep
+python3 development/examples/validate-current-vtr.py magnetic-output/ring-6.vtr magnetic-output/ring-4.vtr
 ```
 
 The plotting command uses an environment with CairoMakie installed.

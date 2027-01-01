@@ -3,7 +3,7 @@ using HKQM: UnitfulAtomic, @u_str
 using HKQM.HelmholtzKernel, HKQM.QuantumSystem
 using HKQM.QuantumSystem.AtomsBase: Atom, isolated_system
 
-include(joinpath(@__DIR__,"..","test","milestone6-device.jl"))
+include(joinpath(@__DIR__,"..","..","test","milestone6-device.jl"))
 m6_storage === Array && error("select --amdgpu or --cuda")
 cpu_xc,device_xc = m6_functionals(:pbe0)
 try

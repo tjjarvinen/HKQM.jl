@@ -100,8 +100,8 @@ energies. Single-electron atomic calculations expose their electronic
 energy through the isolated result.
 
 The numerical method and meanings of residual controls are described in the
-[bound-state](bound-states.md), [RHF](hartree-fock.md) and
-[DFT](density-functional-theory.md) guides.
+[bound-state](../manual/bound-states.md), [RHF](../manual/hartree-fock.md) and
+[DFT](../manual/density-functional-theory.md) guides.
 
 ## Densities, derivatives and integrals
 

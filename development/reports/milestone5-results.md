@@ -15,7 +15,7 @@ passed the same 354 Milestone 5 assertions with Libxc 7.0.0 and all 414
 with Libxc 7.2.1. The two isolated-system examples ran successfully, and
 Documenter built the local HTML. The public SCF entry points,
 fixed-density and orbital XC utilities, and derivative and precision
-conventions are described in the [restricted DFT guide](density-functional-theory.md).
+conventions are described in the [restricted DFT guide](../manual/density-functional-theory.md).
 
 ## Backend and variational verification
 
@@ -131,7 +131,7 @@ Run from the package root.
 
 ```sh
 julia --project -e 'using Pkg; Pkg.instantiate(); Pkg.test()'
-OPENBLAS_NUM_THREADS=1 julia --project -t2 examples/isolated-dft.jl
+OPENBLAS_NUM_THREADS=1 julia --project -t2 development/examples/isolated-dft.jl
 OPENBLAS_NUM_THREADS=1 julia --project -t2 benchmark/milestone5.jl core /tmp/m5-runs.toml
 OPENBLAS_NUM_THREADS=1 julia --project -t2 benchmark/milestone5-xc.jl /tmp/m5-xc.toml
 ```

@@ -11,7 +11,7 @@ else
     CairoMakie
 end
 
-include("../examples/visualization-smoke.jl")
+include("../development/examples/visualization-smoke.jl")
 const M8Ext = Base.get_extension(HKQM,:HKQMMakieExt)
 
 @testset "Milestone 8 Makie extension with $(nameof(backend))" begin

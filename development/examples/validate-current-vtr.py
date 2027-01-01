@@ -110,6 +110,42 @@ def validate_ring(axes, fields, info):
     print("Cartesian circulation and paramagnetic/diamagnetic sum agree.")
 
 
+def validate_gaussian_response(axes, fields, info):
+    current = fields["response"]
+    density = fields["density"]
+    coord_scale = info["coordinate_scale"]["si_value"]
+    response = info["fields"]["response"]
+    assert info["point_order"] == "x fastest, then y, then z"
+    assert response["kind"] == "response"
+    assert response["direction"] == [0, 0, 1]
+    assert response["occupation"] == 2
+    assert isclose(coord_scale, 5.29177210903e-11, rel_tol=1e-8)
+    assert isclose(response["parameter_scale"]["si_value"], 235051.7568, rel_tol=1e-8)
+    # e²/(mₑ a₀²) is the scale of a derivative with respect to the atomic field.
+    assert isclose(response["scale"]["si_value"], 1.0063047575e13, rel_tol=1e-8)
+    density_scale = info["fields"]["density"]["scale"]["si_value"]
+    assert isclose(density_scale, coord_scale ** -3, rel_tol=1e-12)
+    assert all(any(not isclose(b-a, c-b, rel_tol=1e-8)
+                   for a, b, c in zip(axis, axis[1:], axis[2:])) for axis in axes)
+
+    def cut_index(axis, coordinate):
+        return min(range(len(axis)), key=lambda i: abs(axis[i] - coordinate))
+
+    nx, ny, _ = map(len, axes)
+
+    def at(x, y, z):
+        i, j, k = (cut_index(axis, c) for axis, c in zip(axes, (x, y, z)))
+        row = i + nx * (j + ny * k)
+        return density[row], current[3*row:3*row+3]
+
+    # Check the orientation of the computed diatropic ring in the xy midplane.
+    rho_x, (_, jy, jz_x) = at(2.2, 0, 0)
+    rho_y, (jx, _, jz_y) = at(0, 2.2, 0)
+    assert rho_x > 0 and rho_y > 0 and jx > 0 and jy < 0
+    assert max(abs(jz_x), abs(jz_y)) < 1e-6 * max(abs(jx), abs(jy))
+    print("Computed Gaussian ring midplane circulation, coordinate and SI scales agree.")
+
+
 def validate(path):
     axes, fields = read_rectilinear(path)
     with open(str(path) + ".toml", "rb") as f:
@@ -121,6 +157,8 @@ def validate(path):
         validate_fixture(axes, fields, info)
     elif "response_Bz" in fields:
         validate_ring(axes, fields, info)
+    elif "response" in fields and "density" in fields:
+        validate_gaussian_response(axes, fields, info)
     print(f"{Path(path).name}: {shape}, {len(fields)} finite point arrays.")
 
 
@@ -147,8 +185,9 @@ def validate_with_vtk(path):
         assert field.GetNumberOfValues() == len(values)
         assert all(field.GetValue(i) == value for i, value in enumerate(values))
 
-    if "current" in fields and "state_real" in fields:
-        geo.GetPointData().SetActiveVectors("current")
+    field_name = next((name for name in ("current", "response", "response_Bz") if name in fields), None)
+    if field_name is not None:
+        geo.GetPointData().SetActiveVectors(field_name)
         plane = vtkPlane()
         plane.SetNormal(0, 0, 1)
         slice_filter = vtkCutter()

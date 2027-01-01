@@ -94,4 +94,4 @@ julia --project benchmark/milestone4.jl extended /tmp/hydrogen.toml h-gygi
 ```
 
 See the [isolated-system interface](isolated-systems.md) and
-[Milestone 4 results](milestone4-results.md) for reproduction and interpretation.
+[Milestone 4 results](../reports/milestone4-results.md) for reproduction and interpretation.

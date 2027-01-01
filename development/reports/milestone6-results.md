@@ -216,6 +216,6 @@ Libxc.jl emits its own default HIP configuration advisory on AMDGPU
 load. HKQM native evaluations used the explicitly configured HIP
 binary and reported `:native` in the functional metadata.
 
-See [GPU electronic structure](gpu-electronic-structure.md) for reproduction
+See [GPU electronic structure](../manual/gpu-electronic-structure.md) for reproduction
 commands. The opt-in benchmark includes a packed/direct y-layout comparison
 and a cached/mixed complex Helmholtz comparison. Device-wide memory profiling and full large-grid SCF convergence remain pending.

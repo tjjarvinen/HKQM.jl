@@ -145,7 +145,7 @@ open shells, specialized low-density handling, fixed-grid SCF response
 and its differentiation, magnetic response, and adaptive grids and
 performance optimization.
 
-See [Milestone 5 results](milestone5-results.md) for executable examples,
+See [Milestone 5 results](../reports/milestone5-results.md) for executable examples,
 verification and independent reference data.
 
 Use `kohn_sham_operator(result)` for the frozen generalized Kohn–Sham

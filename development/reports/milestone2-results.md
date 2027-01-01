@@ -314,7 +314,7 @@ earlier top-level Poisson, Helmholtz, Schrödinger, molecular HF and magnetic
 paths remain for their existing consumers and examples. The new
 `QuantumSystem.solve_eigen_states` compatibility wrapper delegates to the
 block solver. Migrate new bound-state work to `eigensolve` and use the
-[public guide](bound-states.md) for matrix-free local potentials and active
+[public guide](../manual/bound-states.md) for matrix-free local potentials and active
 mass brackets. Review the fixed-grid limitations before the subsequent
 merge. Molecular HF/DFT, singular potentials, GPU validation and
 convergence acceleration remain outside the scope of these runs.
