@@ -52,7 +52,7 @@ The modern grid/system Harrison approximation with the old sign, width
 rule and distance offset was removed. The legacy grid/position/symbol
 entry point now uses the same attractive radial kernel as the modern
 operator. Explicit widths reproduce model parameters independently of the
-historical empirical conversion. See the [API and migration guide](isolated-systems.md).
+historical empirical conversion. See the [API and migration guide](../manual/isolated-systems.md).
 
 ## Independent references
 

@@ -78,4 +78,4 @@ The data show the maximum meaningful derivative order in each backend,
 fixed-state energy/operator errors, a finite-difference step sweep, and
 low-density and zero-gradient values. The reported errors concern the
 semilocal fixed-state derivatives. Total-energy reference differences are
-for different nuclear Hamiltonians. See the [milestone report](../../docs/src/milestone5-results.md).
+for different nuclear Hamiltonians. See the [milestone report](../../development/reports/milestone5-results.md).

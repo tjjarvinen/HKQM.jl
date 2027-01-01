@@ -76,7 +76,7 @@ and operating-system and driver coverage remain unverified.
 
 The device runs included `test-milestone6-gpu.jl`, `test-milestone7-gpu.jl`
 and `test-milestone8-gpu.jl` in the same process, with `--amdgpu` and with
-`--amdgpu --staged-xc` in separate runs. See the [GPU guide](gpu-electronic-structure.md)
+`--amdgpu --staged-xc` in separate runs. See the [GPU guide](../manual/gpu-electronic-structure.md)
 for the optional package and Libxc library setup.
 
 ## Visualization and export
@@ -95,8 +95,8 @@ were checked. VTK's Slice, Glyph and Stream Tracer filters produced output
 for both files. The ParaView desktop GUI was unavailable.
 
 ```sh
-julia --project examples/visualization-smoke.jl /tmp/hkqm-demo.vtr
-python3 examples/validate-current-vtr.py --vtk /tmp/hkqm-demo.vtr
+julia --project development/examples/visualization-smoke.jl /tmp/hkqm-demo.vtr
+python3 development/examples/validate-current-vtr.py --vtk /tmp/hkqm-demo.vtr
 julia --project=/tmp/hkqm-plot test/test-milestone8-makie.jl
 julia --project=/tmp/hkqm-plot test/test-milestone8-makie.jl --glmakie
 julia --project=/tmp/hkqm-plot test/test-milestone8-makie.jl --wglmakie

@@ -1,7 +1,7 @@
 # Toroidal and Poloidal Magnetic Currents
 
 This page describes the experimental legacy decomposition. For the modern
-Galerkin current, use [magnetic calculations](magnetic-calculations.md).
+Galerkin current, use [magnetic calculations](../../docs/src/magnetic-calculations.md).
 The legacy decomposition is unfinished. The modern azimuthal sign split
 describes local circulation around a chosen axis.
 

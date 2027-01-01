@@ -4,7 +4,7 @@ import HKQM
 using HKQM: @u_str, UnitfulAtomic, ustrip, uconvert, unit
 using HKQM.HelmholtzKernel, HKQM.QuantumSystem
 include("../examples/magnetic-models.jl")
-include("../examples/current-export.jl")
+include("../development/examples/current-export.jl")
 
 const M7H = HKQM.HelmholtzKernel
 const M7Q = HKQM.QuantumSystem

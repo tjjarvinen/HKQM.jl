@@ -1,138 +1,89 @@
-# Package Guide
+# Getting started
 
-## Define Grid for Calculations
+Run a Gaussian-source comparison from the package root.
 
-Start by defining grid used in calculations
-
-```@example guide
-using HKQM.HelmholtzKernel
-using HKQM.QuantumSystem
-using LinearAlgebra
-using Unitful
-using UnitfulAtomic
-
-ceg = ElementGridSymmetricBox(5u"Å"; nelements=2, npoints=5)
+```sh
+julia --project examples/poisson-helmholtz.jl
 ```
 
-The cubic box has side length 5 Å, with two elements per axis and five
-Gauss–Lobatto nodes per element. Adjacent elements share endpoints, giving
-9³ distinct grid points.
+The Coulomb test uses a normalized Gaussian source and the analytic
+potential ``\operatorname{erf}(\sqrt\alpha r)/r``. The screened test
+chooses ``u=e^{-\alpha r^2}`` and uses ``(-\Delta+k^2)u/(4\pi)`` as its
+source. Each test reports a maximum nodal error and a relative weighted
+error against the corresponding free-space result.
 
-The grid is also an Array that can be used as one
+## Build a Lobatto grid
 
-```@example guide
-typeof(ceg) <: AbstractArray
+In a Julia session started with the package environment, import the modern
+grid and field interfaces. Use an 8-bohr **full side length** and two
+elements along each axis.
+
+```julia
+using HKQM.HelmholtzKernel, HKQM.QuantumSystem
+using Unitful, UnitfulAtomic
+
+grid = ElementGridSymmetricBox(8u"bohr"; nelements=2, npoints=7)
+size(grid)
 ```
 
-```@example guide
-size(ceg)
+Seven nodes per element give degree six. Neighboring Lobatto elements
+share their interface coefficient, so `size(grid)` returns `(13, 13, 13)`.
+
+## Sample a scalar source and apply the kernels
+
+A field callback receives stripped native coordinates. Here `x`, `y`, and
+`z` are numbers in bohr. Attach the source units when you construct the
+field, then use the same source to see how screening changes the potential.
+
+```julia
+gaussian(x, y, z) = exp(-(x^2 + y^2 + z^2))
+source = ScalarField(grid, gaussian; unit=u"bohr^-3")
+
+source_integral = integrate(source)
+coulomb = apply_poisson(source)
+screened = apply_helmholtz(source, 1.2u"bohr^-1")
 ```
 
-```@example guide
-eltype(ceg)
+Both potentials have units of inverse bohr. The second uses a screening
+wavenumber of 1.2 inverse bohr. A scalar field has one coefficient per
+node. A vector field, such as `gradient(source)`, has three compatible
+components.
+
+## Normalize a trial state
+
+Use a broader Gaussian for the trial orbital. `normalize!` scales the
+coefficients so the overlap with itself is approximately one in the
+active mass metric.
+
+```julia
+trial_orbital(x, y, z) = exp(-(x^2 + y^2 + z^2) / 2)
+orbital = QuantumState(grid, trial_orbital)
+
+normalize!(orbital)
+overlap = braket(orbital, orbital)
 ```
 
-The values are the x, y and z coordinates in the grid's native length unit, Å.
+A scalar-field product combines point samples. Applying
+`LocalPotential(energy_field) * orbital` projects a local multiplication
+into the trial space. A local potential can take a callable or a sampled
+energy-valued `ScalarField`. In the sampled case the operator interpolates
+the supplied element values onto its quadrature nodes. See the
+[Galerkin theory](galerkin-kernels.md) for load and projection conventions.
 
-```@example guide
-ceg[1,2,3]
+## Try nonuniform elements
+
+Use explicit boundaries to place narrower elements around the origin.
+The same axis can be reused in all three directions.
+
+```julia
+boundaries = ElementVector(-6u"bohr", -2u"bohr", 0u"bohr", 2u"bohr", 6u"bohr")
+axis = ElementGridVectorLobatto(boundaries, 7)
+nonuniform_grid = ElementGridArray(axis, axis, axis)
 ```
 
-## Fields and operators
-
-A field carries data at the grid nodes. A local operator projects
-multiplication into the active basis. The position and momentum
-constructors return vector operators. Their components act on states.
-
-```@example guide
-x = ScalarField(ceg, (x,y,z) -> x; unit=u"Å")
-y = ScalarField(ceg, (x,y,z) -> y; unit=u"Å")
-z = ScalarField(ceg, (x,y,z) -> z; unit=u"Å")
-r² = x*x + y*y + z*z
-
-r = position_operator(ceg)
-p = momentum_operator(ceg)
-X = ScalarOperator(x)
-
-nothing # hide
-```
-
-Multiplying two fields forms a pointwise product. Multiplying two operators
-composes their actions. A composition's adjoint reverses that order.
-
-```@example guide
-psi = normalize(QuantumState(ceg, (x,y,z) -> exp(-(x*x+y*y+z*z))))
-sequential = (X*r[2])*psi
-multiply_then_project = ScalarOperator(x*y)*psi
-braket(psi, X, psi), braket(psi, X'*X, psi)
-```
-
-State algebra and `braket` use the selected mass metric. The bracket
-uses the numerical measure in the native coordinate unit. Normalized
-coefficients carry no unit. The inverse-volume unit appears on the electron
-density, whose integral returns the electron count.
-
-```@example guide
-rho = electron_density(psi)
-integrate(rho)
-```
-
-## Bound states and restricted electronic structure
-
-An ordinary potential callable receives stripped coordinates in the
-native grid unit. Select `coordinate_unit` when its formula expects
-another unit. The default mass is the electron mass. Set `m` on
-`HamiltonOperator` to model another particle.
-
-```@example guide
-V = LocalPotential((x,y,z) -> -30exp(-.10*(x*x+y*y+z*z));
-                   unit=u"eV", coordinate_unit=u"bohr")
-H = HamiltonOperator(V)
-result = eigensolve(H, 1; grid=ceg, initial_states=psi,
-                    maxiter=20, shift=-1u"hartree", verbosity=0)
-orbital_energies(result), result.status
-```
-
-Use the requested electron count for closed-shell RHF and DFT.
-`initial_states` can accept a compatible result. This example limits
-iterations to illustrate restart and result access.
-
-```@example guide
-hf = rhf(H, 2; grid=ceg, initial_states=result, maxiter=3, verbosity=0)
-ks = dft(H, 2; grid=ceg, initial_states=hf, functional=:lda, maxiter=3, verbosity=0)
-electronic_energy(ks), isconverged(ks)
-```
-
-## Isolated atoms and molecules
-
-Pass an AtomsBase geometry and an explicit nuclear potential model.
-An omitted grid is generated around the original positions.
-
-```@example guide
-using AtomsBase
-
-r₁ = [0.37, 0., 0.] .* 1u"Å"
-r₂ = [-0.37, 0., 0.] .* 1u"Å"
-sys = isolated_system([Atom(:H, r₁), Atom(:H, r₂)])
-nuclear = NuclearPotential(sys,Harrison(c=0.26u"bohr"))
-h = HamiltonOperator(LocalPotential(nuclear))
-
-nothing # hide
-```
-
-## Magnetic field and current
-
-Construct a finite-field Hamiltonian with a uniform magnetic field or
-supply a general vector potential. Numeric vector-potential coordinates
-are in bohr. Use a converged reference for a response calculation.
-
-```@example guide
-Hm = MagneticHamiltonian(H,ceg; magnetic_field=(0u"T",0u"T",100u"T"))
-finite_field = eigensolve(Hm,1;grid=ceg,initial_states=result,
-                         maxiter=5,verbosity=0)
-j = current_density(Hm,finite_field)
-```
-
-See [magnetic calculations](magnetic-calculations.md) for the magnetic
-sign convention, response and face flux. See [visualization and export](visualization.md)
-for Makie plots and ParaView files.
+For an isolated AtomsBase geometry use `generate_grid(system)` or the
+automatic grid in the [molecular solver](electronic-structure.md).
+Check the proposed widths and padding for your orbitals. Use exact mass
+(the default) for the weak Galerkin metric. `mass_matrix=:lumped` selects
+diagonal nodal quadrature. Coordinate numbers default to Float64, with
+separate controls for [construction and storage precision](numerical-settings.md).

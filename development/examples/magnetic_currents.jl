@@ -1,4 +1,4 @@
-# Legacy six-dimensional example. For Galerkin data use examples/visualization-smoke.jl.
+# Legacy six-dimensional example. For Galerkin data use development/examples/visualization-smoke.jl.
 using HKQM
 
 # Load visualizations

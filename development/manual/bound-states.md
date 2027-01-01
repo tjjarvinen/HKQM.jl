@@ -146,4 +146,4 @@ applications and any trial update computed before the stopping decision. `verbos
 This CPU solver supports real and complex Float32 and Float64 blocks. Small
 eigendecompositions and convergence decisions are outside the operation-level
 automatic differentiation interface. See the [fixed-grid measurements and
-memory estimates](milestone2-results.md) for observed convergence and accuracy.
+memory estimates](../reports/milestone2-results.md) for observed convergence and accuracy.

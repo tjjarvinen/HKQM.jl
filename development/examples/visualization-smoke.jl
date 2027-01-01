@@ -1,4 +1,4 @@
-# Run `julia --project examples/visualization-smoke.jl [output.vtr]`.
+# Run `julia --project development/examples/visualization-smoke.jl [output.vtr]`.
 # To render plots, load CairoMakie, GLMakie or WGLMakie before including the file.
 import HKQM
 using HKQM: UnitfulAtomic, @u_str, export_vtk, plot_grid, plot_scalar_field, plot_vector_field,

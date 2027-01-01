@@ -83,7 +83,7 @@ two paths should be run separately. The optional isolated-helium example
 uses the same configuration.
 
 ```sh
-julia --project=/tmp/hkqm-gpu examples/gpu-isolated-dft.jl --amdgpu --staged-xc
+julia --project=/tmp/hkqm-gpu development/examples/gpu-isolated-dft.jl --amdgpu --staged-xc
 julia --project=/tmp/hkqm-gpu benchmark/milestone6.jl --amdgpu --staged-xc
 julia --project benchmark/milestone6.jl --converge
 ```
@@ -103,7 +103,7 @@ positive finite byte counts, rounds fractional bytes down, and accepts
 process/device memory are separate. Control the one-electron potential
 workspace through the `LocalPotential` constructor and XC batch capacity
 through `xc_batch_size`. Hybrid CPU-resident calculations with only Green
-operations offloaded remain outside this API. See the [milestone report](milestone6-results.md)
+operations offloaded remain outside this API. See the [milestone report](../reports/milestone6-results.md)
 for test status and the distinction between estimated and measured memory.
 
 

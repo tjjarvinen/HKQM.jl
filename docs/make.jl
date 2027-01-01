@@ -1,43 +1,27 @@
-push!(LOAD_PATH, "../src/")
 using Documenter
 using HKQM
 
-DocMeta.setdocmeta!(HKQM, :DocTestSetup, :(using HKQM); recursive=true)
-
 makedocs(
     sitename = "HKQM",
-    format = Documenter.HTML(),
-    #modules = [HKQM],
+    format = Documenter.HTML(edit_link="master"),
     pages = [
-        "Home" => "index.md",
-        "Modern API and migration" => "milestone8-api.md",
-        "Milestone 8 Results" => "milestone8-results.md",
-        "Guide" => "guide.md",
-        "Changing Data Types" => "different-variables.md",
-        "Theory" => "theory.md",
-        "Accuracy Tests" => "accuracy.md",
-        "Galerkin Green's Functions" => "galerkin-kernels.md",
-        "Milestone 1 Results" => "milestone1-results.md",
-        "Isolated Bound States" => "bound-states.md",
-        "Milestone 2 Results" => "milestone2-results.md",
-        "Restricted Hartree–Fock" => "hartree-fock.md",
-        "Milestone 3 Results" => "milestone3-results.md",
-        "Isolated Electronic Structure" => "isolated-systems.md",
-        "Milestone 4 Results" => "milestone4-results.md",
-        "Restricted Density Functional Theory" => "density-functional-theory.md",
-        "Milestone 5 Results" => "milestone5-results.md",
-        "GPU Electronic Structure" => "gpu-electronic-structure.md",
-        "Milestone 6 Results" => "milestone6-results.md",
-        "Magnetic Calculations" => "magnetic-calculations.md",
-        "Milestone 7 Results" => "milestone7-results.md",
-        "Visualization and Export" => "visualization.md",
-        "Toroidal and Poloidal Currents" => "toroidal-poloidal.md"
-    ]
+        "Introduction" => "index.md",
+        "Getting started" => "guide.md",
+        "Electronic structure" => "electronic-structure.md",
+        "Magnetic currents" => [
+            "Current and response" => "magnetic-calculations.md",
+            "Six-center Gaussian ring" => "magnetic-ring.md",
+        ],
+        "Visualization" => "visualization.md",
+        "Numerical settings" => "numerical-settings.md",
+        "Theory" => [
+            "Green's functions" => "theory.md",
+            "Galerkin discretization" => "galerkin-kernels.md",
+            "Constructing Gaussian factors" => "kernel-integration.md",
+            "Electronic structure" => "electronic-theory.md",
+            "Magnetic response" => "magnetic-theory.md",
+        ],
+    ],
 )
 
-# Documenter can also automatically deploy documentation to gh-pages.
-# See "Hosting Documentation" and deploydocs() in the Documenter manual
-# for more information.
-deploydocs(
-    repo = "github.com/tjjarvinen/HKQM.jl.git"
-)
+deploydocs(repo="github.com/tjjarvinen/HKQM.jl.git", devbranch="master")

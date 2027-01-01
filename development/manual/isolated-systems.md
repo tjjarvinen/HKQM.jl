@@ -23,7 +23,7 @@ accepts the same grids, nuclear models, sources and initial orbital blocks.
 
 ## Examples
 
-Run `julia --project examples/isolated-electronic-structure.jl` from the package
+Run `julia --project development/examples/isolated-electronic-structure.jl` from the package
 root for standalone H and H₂ calculations with explicit nonuniform grids and
 Gaussian trial orbitals.
 Here is the H₂ calculation.
@@ -62,7 +62,7 @@ external, spin-weighted Hartree and exchange terms. The total energy adds
 point nuclear repulsion once, `$E_{nn}=\sum_{A<B} Z_A Z_B/R_{AB}$`. At the H₂
 geometry above `nuclear_repulsion` is 0.7142857143 hartree. Atom energies have
 zero nuclear repulsion. Sample energies and numerical settings are recorded
-in the [Milestone 4 results](milestone4-results.md). The standalone example
+in the [Milestone 4 results](../reports/milestone4-results.md). The standalone example
 returned −0.4999680 hartree for H and −1.1317612 hartree total for H₂
 (−1.8460469 hartree electronic). Both solvers reported `:converged`.
 

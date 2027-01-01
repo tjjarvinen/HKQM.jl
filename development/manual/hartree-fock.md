@@ -99,7 +99,7 @@ participate in promotion. Use precision-appropriate residual thresholds.
 block-action parity, the energy trace error and the integrated electron count.
 All results refer to the configured discrete model.
 
-See the [Milestone 3 results](milestone3-results.md) for the comparison of both
+See the [Milestone 3 results](../reports/milestone3-results.md) for the comparison of both
 strategies, both mass styles and the same exact functional evaluated on the
-transferred lumped solution. See [isolated systems](isolated-systems.md), [magnetic calculations](magnetic-calculations.md),
+transferred lumped solution. See [isolated systems](isolated-systems.md), [magnetic calculations](../../docs/src/magnetic-calculations.md),
 and the [GPU guide](gpu-electronic-structure.md) for additional entry points.
