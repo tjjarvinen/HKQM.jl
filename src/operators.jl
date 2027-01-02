@@ -879,6 +879,11 @@ momentum_operator(H::HamiltonOperatorFreeParticle) = momentum_operator(H.element
 
 ## Projection operator
 
+"""
+    ProjectionOperator(state)
+
+Construct the top-level projector onto the supplied state.
+"""
 struct ProjectionOperator <: AbstractOperator{1}
     state::QuantumState
 end
@@ -918,12 +923,23 @@ function density_operator(sd::SlaterDeterminant, occupations::AbstractVector)
     sum( x -> x[2]*density_operator(x[1]), zip(sd.orbitals, occupations) )
 end
 
+"""
+    charge_density(state; charge=-1u"e_au")
+
+Scale the top-level number-density operator by the signed particle charge.
+"""
 function charge_density(qs; charge=-1u"e_au")
     @argcheck dimension(charge) == dimension(u"C")
     return density_operator(qs) * charge
 end
 
 
+"""
+    electric_potential(charge_density, transformation; kwargs...)
+    electric_potential(state; charge=-1u"e_au", kwargs...)
+
+Compute the electrostatic potential using the top-level Coulomb transformation.
+"""
 function electric_potential(cdensity::ScalarOperator, ct::AbstractCoulombTransformation; correction=true, showprogress=false)
     @argcheck dimension(cdensity) == dimension(u"C")
     if unit(cdensity) != u"e_au"

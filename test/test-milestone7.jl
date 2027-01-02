@@ -3,7 +3,7 @@ using LinearAlgebra
 import HKQM
 using HKQM: @u_str, UnitfulAtomic, ustrip, uconvert, unit
 using HKQM.HelmholtzKernel, HKQM.QuantumSystem
-include("../examples/magnetic-models.jl")
+include("../development/examples/magnetic-models.jl")
 include("../development/examples/current-export.jl")
 
 const M7H = HKQM.HelmholtzKernel

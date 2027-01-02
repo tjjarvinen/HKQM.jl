@@ -298,12 +298,24 @@ end
 
 criteria_met(tol,value) = isnothing(tol) || (!isnothing(value) && value <= tol)
 
+function subspace_tolerance(subspace,overlap,default)
+    subspace !== missing && overlap !== missing &&
+        throw(ArgumentError("provide subspace_tol or the overlap_tol alias"))
+    return subspace !== missing ? subspace : overlap !== missing ? overlap : default
+end
+
 """
     eigensolve(H, initial_states; maxiter=200, energy_tol=1e-8,
                subspace_tol=1e-6, residual_tol=1e-6, rotation=:final,
-               shift_strategy=:fixed, shift=-1, update=:residual, verbosity=1)
+               shift_strategy=:fixed, shift=-1, update=:residual, damping=1, verbosity=1)
+    eigensolve(H, n; grid, initial_states=nothing, seed_width=0.2, kwargs...)
 
-Find one candidate per initial state without mutating the inputs.
+Find one candidate per initial state without mutating the inputs. In the
+count form, `n` is the number of eigenstates. Pass a compatible state, state
+block or prior result as `initial_states`, or omit it for generated guesses.
+`damping` scales each update, and `verbosity=0` suppresses progress output.
+Inspect `orbital_energies(result)`, `isconverged(result)` and
+`result.diagnostics.differential_residuals` after the solve.
 Use a fixed Hermitian Hamiltonian and a 3D Lobatto grid. Numeric energy
 parameters are hartree. `:adaptive` uses the lowest eligible Ritz energy
 for a common shift. `:orbital` uses individual eligible energies on
@@ -318,12 +330,6 @@ requires a HamiltonOperator or a matching explicit `potential` and
 `kinetic`. Secondary integral diagnostics are evaluated at
 `integral_cadence` (0 disables intermediate evaluations) and at termination.
 """
-function subspace_tolerance(subspace,overlap,default)
-    subspace !== missing && overlap !== missing &&
-        throw(ArgumentError("provide subspace_tol or the overlap_tol alias"))
-    return subspace !== missing ? subspace : overlap !== missing ? overlap : default
-end
-
 function eigensolve(H::AbstractOperator{1},states;
                     maxiter::Int=200, energy_tol=1e-8, subspace_tol=missing, overlap_tol=missing, residual_tol=1e-6,
                     rotation::Symbol=:final, rotation_interval::Int=5,

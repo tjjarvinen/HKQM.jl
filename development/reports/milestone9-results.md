@@ -16,7 +16,7 @@ a completed reference and response pair.
 
 ## Reproducing the ring study
 
-From the package root, use the [example driver](../../examples/magnetic-ring.jl)
+From the package root, use the [example driver](../examples/magnetic-ring-m9.jl)
 or the [benchmark launcher](../../benchmark/milestone9.sh). The launcher
 uses GNU time for elapsed and maximum resident memory. The selected
 runs and their raw scalar outputs are in [ring.csv](../../benchmark/milestone9-results/ring.csv).
@@ -247,7 +247,7 @@ grid-build test certifies full six-electron SCF or response practicality.
   respectively. The B3LYP density integrated to 2.000000000000006.
   The executable CPU snippets in the two introductory tutorials were
   evaluated, including application of the frozen KS operator.
-- `julia --project examples/magnetic-ring.jl --smoke` produced a 15³
+- `julia --project development/examples/magnetic-ring-m9.jl --smoke` produced a 15³
   B3LYP setup check with status `:maxiter` after five sweeps (residual
   0.289 hartree). It skipped response as intended.
 - CairoMakie 0.15.13 passed all 20 optional plotting checks in

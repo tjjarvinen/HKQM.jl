@@ -55,8 +55,8 @@ current_states(states) = states,2
     current_density(h, orbitals; component=:total, orbital=nothing, occupation=nothing)
 
 Project charge current onto the active nodal basis. Select `:paramagnetic`,
-`:diamagnetic` or `:total`. An orbital index selects a single occupied
-contribution. Defaults are one electron for a single state or eigensolve
+`:diamagnetic` or `:total`. Supply an orbital index or a collection of distinct indices to select
+occupied contributions. Defaults are one electron for a single state or eigensolve
 result and two electrons per orbital for a restricted block/result.
 """
 function current_density(h::MagneticHamiltonian,input;
@@ -119,6 +119,11 @@ function current_orbitals(selection,n)
     return indices
 end
 
+"""
+    combine_currents(fields, weights)
+
+Form a weighted sum of current fields with compatible grids and scales.
+"""
 function combine_currents(fields,weights)
     fields,weights = Tuple(fields),Tuple(weights)
     length(fields) == length(weights) && !isempty(fields) ||
@@ -154,6 +159,10 @@ function current_axes(grid)
                                ntuple(i -> i == d ? size(grid,d) : 1,3)),3)
 end
 
+"""
+Return the Euclidean magnitude at each node in numerical field coefficients.
+Multiply by the field scale to obtain physical values.
+"""
 current_magnitude(j::CurrentField) = sqrt.(sum(abs2.(v) for v in j.components))
 
 """
@@ -175,6 +184,12 @@ function current_divergence(j::CurrentField)
     return out .* s
 end
 
+"""
+    current_continuity(current)
+
+Return the metric L² norm and maximum absolute nodal divergence. Multiply
+`l2` and `maximum` by `l2_scale` and `maximum_scale` for physical units.
+"""
 function current_continuity(j::CurrentField)
     f = current_divergence(j)
     s = coulomb_scale(j.grid,eltype(j.grid.weights))
@@ -234,6 +249,12 @@ function azimuthal_current(j::CurrentField,axis=nothing;center=(0,0,0))
     return ScalarField(j.grid,values;unit=unit(j))
 end
 
+"""
+    split_circulation(current; axis=nothing, center=(0, 0, 0))
+
+Return the signed negative and positive parts of the local azimuthal
+current, in that order. The default axis is taken from field metadata.
+"""
 function split_circulation(j::CurrentField;axis=nothing,center=(0,0,0))
     field = azimuthal_current(j,axis;center)
     return map(v -> min(v,zero(v)),field),map(v -> max(v,zero(v)),field)
@@ -302,7 +323,9 @@ end
 
 Integrate on an existing element face. Numeric lengths are in the grid's
 native coordinates. Unitful lengths are converted to that unit. Transverse
-ranges must also terminate at element boundaries. Use `:positive` or
+ranges must also terminate at element boundaries, in Cartesian order with
+the normal axis omitted. The normal points in the positive axis direction
+for `sign=1`. Use `sign=-1` to reverse it. Set `component=:positive` or
 `:negative` to integrate the corresponding signed normal samples.
 """
 function current_flux(j::CurrentField;axis,position,ranges=nothing,kwargs...)

@@ -1,4 +1,9 @@
 
+"""
+    particle_in_box([T], grid, nx, ny, nz)
+
+Construct a normalized product of sine modes in the top-level box grid.
+"""
 function particle_in_box(ceg, nx::Int, ny::Int, nz::Int)
     @argcheck nx > 0
     @argcheck ny > 0

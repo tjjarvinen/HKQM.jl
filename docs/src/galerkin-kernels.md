@@ -1,81 +1,102 @@
 # Galerkin discretization
 
-## Coefficients and quadrature
+The free-space kernel maps a continuous source to a continuous field.
+To use the map on a grid, we need a finite trial space and a rule to
+represent the resulting field in that same space.
 
-On an element ``[l,r]``, the physical map is ``x=(l+r)/2+(r-l)\xi/2``,
-``-1\le\xi\le1``. The ``p+1`` basis functions are Lagrange cardinal
-polynomials of degree ``p`` at the selected nodes. Gauss–Legendre nodes are
-roots of ``P_{p+1}`` and lie in the interior. Gauss–Lobatto–Legendre nodes
-include ``\pm1``, with interior nodes at the zeros of ``P'_p``.
-On Lobatto axes the interface cardinal functions from neighboring elements
-share a coefficient and form a continuous global basis. For two degree-two
-elements this gives the following local-to-global maps.
+## Join element polynomials
 
-    element 1     1   2   3
-    element 2             3   4   5
+Choose ``p+1`` nodes on each one-dimensional element. A cardinal
+polynomial of degree ``p`` is one at its own node and zero at the other
+nodes. The coefficients are therefore the values of the interpolant at
+the nodes. A shared Lobatto endpoint uses one coefficient on both
+elements, so the resulting function is continuous. An axis of ``N``
+equal-degree elements has ``Np+1`` distinct nodes.
 
-The three axes have independent widths and degrees. The grid field is a
-three-index array over *global* nodes ``c_{ijk}``, with basis functions
-``b_i^x(x)b_j^y(y)b_k^z(z)``. Quadrature points can differ from interpolation
-nodes. For example, an exact-mass local potential uses an interior
-Gauss–Legendre rule to sample the trial, test and potential on every element.
-
-## Weak and projected operators
-
-For each axis ``d``, assemble the element integrals
+Let ``b_i^d`` denote the assembled basis on axis ``d``. The spatial
+basis and interpolant are
 ```math
-(M_d)_{ij}=\int b_i^d b_j^d\,dx,\qquad (S_d)_{ij}=\int (b_i^d)'(b_j^d)'\,dx.
+B_{ijl}(\mathbf r)=b_i^x(x)b_j^y(y)b_l^z(z),
+\qquad u_h=\sum_{ijl}c_{ijl}B_{ijl}.
 ```
-Use the tensor product ``M=M_z\otimes M_y\otimes M_x`` for x-fastest
-storage. Then ``\langle u,v\rangle_M=u^\dagger Mv``.
-The exact Lobatto mass uses a Gauss–Legendre rule exact for the product.
-The lumped Lobatto metric evaluates the product at the interpolation nodes,
-giving a diagonal mass with assembled nodal weights. Legendre interpolation
-and quadrature give a diagonal exact mass in both modes.
+Legendre nodes lie inside each element, so they give a discontinuous
+basis usable for Green operations. The electronic kinetic form uses
+the continuous Lobatto basis.
 
-The weak kinetic load has a stiffness matrix in one axis and mass
-matrices in the other two, summed over all axes and scaled by
-``\hbar^2/(2m)``. Projection therefore reduces each term to its
-``M_d^{-1}S_d`` action. The Lobatto stiffness integrand has degree at most
-``2p-2``, which the local Lobatto rule integrates exactly. Outer nodal
-coefficients stay in the trial space. There is no imposed zero boundary
-value or added boundary surface term in the weak kinetic form. Its natural
-variational boundary treatment differs from the free-space Green operator
-over a finite source box. Keep bound states localized and check box
-sensitivity. Nodal derivatives used for analysis average adjacent traces
-at shared Lobatto endpoints. Legendre grids support Green operations but
-lack the continuous stiffness basis required by the modern electronic solvers.
+## Represent weak loads in the basis
 
-For a real local multiplier ``v``, an element interpolation map ``B``
-and quadrature weights ``w`` give the load
-``B^\dagger\operatorname{diag}(wv)Bc``, scattered into global
-coefficients before applying ``M^{-1}``. In the lumped case collocated
-quadrature reduces it to nodal multiplication. In the exact case the
-projected operator is self-adjoint in ``M``, and two successive projected
-multiplications can differ from a single projection of their pointwise
-product. This also matters for Coulomb and exchange products, variational
-XC action and projected magnetic currents.
+For a field ``v``, first pair it with each test function to obtain
+``\ell_i=\langle B_i,v\rangle``. The projected field has coefficients
+``u`` chosen to reproduce those integrals.
+```math
+M u=\ell,\qquad M_{ij}=\langle B_i,B_j\rangle .
+```
+The product basis gives ``M=M_z\otimes M_y\otimes M_x`` with x
+varying fastest. For coefficient vectors the inner product is
+``c^\dagger M d``.
 
-## Green load and mass projection
+Interpolation nodes define the basis, while quadrature nodes determine
+which products are integrated accurately. Exact Lobatto mass uses
+Gauss–Legendre quadrature for the degree-``2p`` products. Using the
+Lobatto nodes for quadrature gives the diagonal lumped mass. Legendre
+collocation integrates the mass exactly.
 
-At auxiliary node ``t``, the Gaussian factor is a *weak* axis matrix,
+To form the kinetic load use the axis stiffness matrices
+```math
+(S_d)_{ij}=\int (b_i^d)'(b_j^d)'\,dx_d .
+```
+The gradient pairing contributes one stiffness and two transverse
+mass matrices for each axis, all scaled by ``a=\hbar^2/(2m)``.
+Mass projection leaves the axis actions ``a M_d^{-1}S_d``.
+Lobatto quadrature integrates these degree-``(2p-2)`` products exactly.
+The weak form keeps outer nodal coefficients and has natural variational
+boundary treatment. It and the free-space inverse over a finite source
+represent different boundary constructions. Test box sensitivity for
+orbitals with appreciable amplitudes near the edge.
+
+For local multiplication, let ``Q`` evaluate element basis functions
+at the quadrature nodes and let ``w`` be their weights. Multiplying by
+a potential with quadrature values ``v`` gives the element load
+```math
+\ell_e=Q^\dagger\operatorname{diag}(wv)Q c_e.
+```
+Scatter loads into the global vector and project with ``M^{-1}``.
+Real multipliers yield self-adjoint operators in the metric. With lumped
+collocation the operation reduces to nodal multiplication. In general,
+projecting after each multiplication can differ from projecting a combined
+pointwise product.
+
+## Project the Green convolution
+
+For one value of the shared parameter ``t``, form the axis matrices
 ```math
 T^d_{ij}(t)=\int\!\int b_i^d(x)e^{-t^2(x-y)^2}b_j^d(y)\,dx\,dy.
 ```
-For a source ``f`` represented by coefficients, the positive Yukawa load
-and projected coefficients are
+Here ``x,y`` are target and source coordinates along axis ``d``.
+The product of three factors integrates the positive Gaussian kernel
+against the source and test bases. With auxiliary quadrature
+``(t_\nu,w_\nu)``, the source coefficients ``f`` yield
 ```math
- b=G_k f,\qquad
- G_k=\frac{2}{\sqrt\pi}\sum_{\nu=1}^q w_\nu e^{-k^2/(4t_\nu^2)}
-             (T^z_\nu\otimes T^y_\nu\otimes T^x_\nu),
- \qquad u=M^{-1}b .
+\begin{aligned}
+\ell &=\frac{2}{\sqrt\pi}\sum_\nu w_\nu e^{-k^2/(4t_\nu^2)}
+ (T^z(t_\nu)\otimes T^y(t_\nu)\otimes T^x(t_\nu))f,\\
+u &=M^{-1}\ell .
+\end{aligned}
 ```
-Use ``k=0`` for Poisson, with the screening multiplier defined to be one
-at ``k=t=0``. The load pairs the convolved field with each test function.
-The mass solve converts these moments to nodal coefficients. The load
-has an additional volume unit relative to the projected field.
-`poisson_load!` and `helmholtz_load!` assemble the load, and `project_load!`
-inverts the metric in place. `apply_poisson` and `apply_helmholtz` combine
-the stages. Their mutating forms take a destination separate from the source.
+For Poisson the screening factor is one even at ``t=0``.
+The load has an extra volume factor from test integration. The mass
+solve removes it and yields nodal coefficients of the convolved field.
 
-The next page derives the [Gaussian factors and auxiliary integral](kernel-integration.md).
+## From equations to execution
+
+`poisson_load!` and `helmholtz_load!` assemble the load.
+`project_load!` solves with the mass metric and the `apply_*` forms do
+both. Nodal derivatives used for field analysis average adjacent traces
+at shared Lobatto nodes.
+
+For ``q`` auxiliary points and ``n`` nodes per axis, the three contractions
+cost ``O(qn^4)``, compared with ``O(n^6)`` for a general dense action.
+Factors occupy ``O(qn^2)`` per dense axis and working fields occupy
+``O(n^3)``. These costs exclude factor construction, projection and
+electronic iterations. The next chapter constructs the
+[Gaussian factors](@ref "Constructing the Gaussian factors").

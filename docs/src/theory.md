@@ -1,86 +1,96 @@
-# Green's functions
+# [Green's functions](@id green-functions)
 
-## Inverting a linear differential operator
+## From a point source to a general solution
 
-Given a linear differential operator ``L``, the Green's function ``G(\mathbf r,\mathbf r')``
-is its response to a point source. It satisfies
-``L_{\mathbf r}G(\mathbf r,\mathbf r')=\delta(\mathbf r-\mathbf r')``
-with the boundary or asymptotic conditions of the desired inverse.
-By linearity, the solution for a general source is
+Consider the three-dimensional equation ``L u=f``. First solve it for a
+unit point source at ``\mathbf r'``. The response ``G(\mathbf r,\mathbf r')``
+satisfies ``L_{\mathbf r}G=\delta(\mathbf r-\mathbf r')`` and the desired
+asymptotic condition. Weight this response by the source at each point
+and integrate. Applying the linear operator to that superposition gives
 ```math
-u(\mathbf r)=\int G(\mathbf r,\mathbf r')f(\mathbf r')\,d^3r'.
+L u(\mathbf r)
+ = \int L_{\mathbf r}G(\mathbf r,\mathbf r') f(\mathbf r')\,d^3r'
+ = \int \delta(\mathbf r-\mathbf r') f(\mathbf r')\,d^3r'
+ = f(\mathbf r).
 ```
-For isolated systems the free-space inverse imposes decay at infinity and
-is translationally invariant. HKQM approximates the integral by representing
-the source on a finite box. The kernel still describes free space and has
-no periodic images. Moving the box walls tests truncation of the source and,
-in electronic calculations, the effect of the finite trial space.
 
-## Electrostatics and negative-energy states
+## Poisson and modified Helmholtz equations
 
-In SI, the electrostatic potential of signed charge density ``\rho_q``
-obeys ``-\Delta\phi=\rho_q/\epsilon_0``. Since
-``-\Delta (1/r)=4\pi\delta``, the potential is
+For the decaying free-space inverse the response depends on the separation
+``R=|\mathbf r-\mathbf r'|``. With an inverse-length parameter ``k\geq 0``,
 ```math
-\phi(\mathbf r)=\frac{1}{4\pi\epsilon_0}\int
-   \frac{\rho_q(\mathbf r')}{|\mathbf r-\mathbf r'|}\,d^3r'.
+L_k=-\Delta+k^2,\qquad
+G_k(R)=\frac{e^{-kR}}{4\pi R},\qquad
+u(\mathbf r)=\int G_k(R)f(\mathbf r')\,d^3r'.
 ```
-The electron potential energy is ``-e\phi``. In electronic atomic units the
-repulsive Hartree potential energy is the positive ``1/r`` convolution of
-electron **number** density. For signed densities in atomic charge units,
-HKQM's `electric_potential` reports the potential energy of a positive unit
-test charge in hartree.
+Away from the source, the kernel solves the homogeneous equation.
+Integrating the flux of ``-\nabla G_k`` over a vanishing sphere around
+the source gives one, fixing the sign and factor of ``4\pi``.
+The case ``k=0`` is Poisson. A positive ``k`` gives the screened, modified
+Helmholtz inverse.
 
-Let ``a=\hbar^2/(2m)`` and write the Schrödinger equation as
-``(-a\Delta+W)\psi=E\psi``, where ``W`` can be a nonlocal action. For
-``E<0`` measured relative to a zero exterior potential, set
-``k=\sqrt{-E/a}``. The equation becomes ``(-\Delta+k^2)\psi=-W\psi/a``.
-The decaying free-space inverse has kernel ``e^{-kr}/(4\pi r)`` and gives
+In electrostatics the right-hand side for ``-\Delta\phi`` is signed
+charge density divided by the vacuum permittivity. Electron potential
+energy is ``-e\phi``. In electronic atomic units the repulsive Hartree
+energy is the positive ``1/R`` convolution of electron number density.
+
+The screened inverse also appears in the bound-state Schrödinger
+equation. Write ``a=\hbar^2/(2m)>0`` and let ``W`` be the nonkinetic action.
+For energy ``E<0`` relative to a zero exterior potential,
 ```math
-\psi(\mathbf r)=-\frac{m}{2\pi\hbar^2}\int
-   \frac{e^{-k|\mathbf r-\mathbf r'|}}{|\mathbf r-\mathbf r'|}
-   (W\psi)(\mathbf r')\,d^3r'.
+(-a\Delta+W)\psi=E\psi
+\quad\Longrightarrow\quad
+(-\Delta+k^2)\psi=-W\psi/a,\qquad k=\sqrt{-E/a}.
 ```
-The identity uses the physical eigenvalue ``E``. In the
-[electronic solver](electronic-theory.md), the same inverse
-preconditions a residual at a separate, fixed negative shift. The modified
-Helmholtz kernel decays, whereas the positive-energy Helmholtz problem
-requires an oscillatory kernel and a radiation condition.
-
-`apply_poisson` and `apply_helmholtz` implement the **positive** ``1/r``
-and ``e^{-kr}/r`` convolutions. Applying ``-\Delta`` or ``(-\Delta+k^2)``
-to those continuous convolutions gives ``4\pi f``.
-`solve_poisson` and `solve_helmholtz` divide by ``4\pi``.
-The nodal output has units of the source multiplied by length squared.
-
-## Separating the kernel
-
-Substitution of ``tr`` into the Gaussian integral gives the Coulomb identity.
-The screened counterpart follows from
-``\int_0^\infty e^{-s^2-b^2/s^2}\,ds=(\sqrt\pi/2)e^{-2b}``
-for ``b\ge 0``, with ``s=tr`` and ``b=kr/2``:
+Substituting the point response gives
 ```math
-\frac{1}{r}=\frac{2}{\sqrt\pi}\int_0^\infty e^{-t^2r^2}\,dt,\qquad
-\frac{e^{-kr}}{r}=\frac{2}{\sqrt\pi}\int_0^\infty
-        e^{-k^2/(4t^2)}e^{-t^2r^2}\,dt .
+\psi(\mathbf r)=-\frac{1}{4\pi a}\int
+          \frac{e^{-kR}}{R}(W\psi)(\mathbf r')\,d^3r'.
 ```
-The screened integral as a function of ``b>0`` has derivative equal to
-minus twice itself by the substitution ``u=b/s`` in its derivative.
-Its value at ``b=0`` fixes the constant.
+Here the physical eigenvalue sets the range. The
+[electronic solver](@ref "Electronic structure theory") instead evaluates
+the inverse for a separate, fixed negative shift when preconditioning a
+residual.
 
-For one **shared** ``t``, the spatial Gaussian is the product of three
-Cartesian Gaussians. The same spatial factors serve both PDEs and the Yukawa
-weight depends only on ``k`` and ``t``. With ``n`` global nodes on each axis
-and ``q`` quadrature points, three dense mode contractions per point cost
-``O(qn^4)``. A general dense three-dimensional matrix action costs ``O(n^6)``.
-The separable factors use ``O(qn^2)`` storage per dense axis and the working
-fields use ``O(n^3)``. Rectangular axes have their own contraction dimensions.
-These counts cover an action after factor construction and exclude mass
-projection and the iterations of an electronic solver.
+## Separate space with one shared parameter
 
-Separated Green operators also feature in multiresolution electronic structure
-and in the double-bubble-and-cube method used by DAGE. See R. J. Harrison
-et al., *J. Chem. Phys.* **121**, 11587–11598 (2004), and E. Solala et al.,
-*J. Chem. Phys.* **146**, 084102 (2017).
-[Multiresolution quantum chemistry](https://doi.org/10.1063/1.1791051) ·
-[Optimization of numerical orbitals using the Helmholtz kernel](https://doi.org/10.1063/1.4976557)
+The Coulomb integral follows by rescaling the ordinary Gaussian integral
+with ``s=tR``. For the screened kernel insert a weight that depends on
+``k`` and the auxiliary inverse length ``t``.
+```math
+\frac{e^{-kR}}{R}=\frac{2}{\sqrt\pi}\int_0^\infty
+ e^{-k^2/(4t^2)}e^{-t^2R^2}\,dt .
+```
+To see how the weight works, set ``b=kR/2`` and
+``I(b)=\int_0^\infty e^{-s^2-b^2/s^2}\,ds``. For ``b>0``,
+differentiate under the integral and substitute ``v=b/s``.
+This gives ``I'(b)=-2I(b)``. The Gaussian value at zero,
+``I(0)=\sqrt\pi/2``, fixes the normalization.
+
+At fixed ``t`` the spatial factor separates into Cartesian Gaussians.
+```math
+e^{-t^2R^2}=e^{-t^2(x-x')^2}\,e^{-t^2(y-y')^2}\,e^{-t^2(z-z')^2}.
+```
+One quadrature over ``t`` combines the three-factor products.
+[Galerkin discretization](@ref) shows how the spatial factors act in
+a finite basis.
+
+## Use the free-space inverse on a finite source
+
+The source is represented inside a box and extended by zero for the
+convolution. The Green's function still has free-space conditions at
+infinity and introduces no periodic images. Omitted source tails,
+interpolation inside the box and projecting the result back into the
+finite basis contribute separate errors. Increasing the box at comparable
+resolution helps test the tail and boundary effects.
+
+`apply_poisson` and `apply_helmholtz` use the positive kernels
+``4\pi G_k``. The `solve_*` forms divide by ``4\pi``. Both multiply the
+source units by length squared. In atomic charge units, `electric_potential`
+reports the energy of a positive unit test charge in hartree.
+
+Gaussian separation was used in multiresolution electronic structure and
+in the double-bubble-and-cube work behind DAGE. The following chapters
+develop HKQM's Galerkin representation of those free-space actions.
+[Harrison et al., J. Chem. Phys. 121, 11587–11598 (2004)](https://doi.org/10.1063/1.1791051) ·
+[Solala et al., J. Chem. Phys. 146, 084102 (2017)](https://doi.org/10.1063/1.4976557)

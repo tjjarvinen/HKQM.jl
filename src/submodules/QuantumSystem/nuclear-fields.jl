@@ -1,3 +1,7 @@
+"""
+Base type for regularized nuclear attraction models. Custom subtypes can
+implement `resolve_radial` and `radial_energy`.
+"""
 abstract type NuclearModel end
 abstract type AtomicLocalField end
 
@@ -91,6 +95,12 @@ struct GygiRadial{T}
 end
 
 const HARRISON_FACTOR = 435//100_000
+"""
+    resolve_radial(model, Z, cache)
+
+Resolve the radial parameters for nuclear charge `Z`. The mutable cache
+allows reuse of parameters across nuclei in one geometry.
+"""
 function resolve_radial(model::Harrison, Z, cache)
     c = model.c
     if isnothing(c)
@@ -183,6 +193,12 @@ function erf_over_x(s)
     return erf(x)/x
 end
 
+"""
+    radial_energy(resolved_model, Z, r²)
+
+Evaluate a resolved radial potential in hartree at squared radius `r²`
+in bohr squared, using numeric charge `Z`.
+"""
 function radial_energy(model::HarrisonRadial,q,r²)
     c = model.c
     s = (r²/c)/c

@@ -168,11 +168,20 @@ end
 
 ## Coulomb integral / Poisson equation
 
+"""
+Return the local tail correction for the top-level Coulomb quadrature at cutoff `tmax`.
+"""
 function coulomb_correction(ρ, tmax)
     T = eltype(ρ)
     return T( 2/sqrt(π)*(π/tmax^2) ) .* ρ
 end
 
+"""
+    poisson_equation!(work1, work2, source, Tx, Ty, Tz, weight)
+
+Use two scratch arrays to apply a single weighted product of three
+top-level Coulomb transformation matrices.
+"""
 function poisson_equation!(
         V1::AbstractArray{<:Any,3},
         V2::AbstractArray{<:Any,3},
@@ -223,6 +232,13 @@ function poisson_equation!(
 end
 
 
+"""
+    poisson_equation([T], source, transformation; kwargs...)
+    poisson_equation(state; kwargs...)
+
+Apply the top-level Coulomb convolution on element-local data. A state can
+supply the grid for building the default transformation.
+"""
 function poisson_equation(T, ρ::AbstractArray{<:Any,6}, transtensor::AbtractTransformationTensor;
         correction=true, showprogress=false)
     # Reshape and permute arrays to better suit contractions

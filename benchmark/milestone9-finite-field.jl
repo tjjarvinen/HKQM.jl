@@ -1,4 +1,4 @@
-include("../examples/magnetic-ring.jl")
+include("../development/examples/magnetic-ring-m9.jl")
 
 function finite_ring_flux(grid, h, reference, field)
     magnetic = MagneticHamiltonian(h,grid;magnetic_field=(0,0,field))

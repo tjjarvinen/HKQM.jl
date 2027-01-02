@@ -30,6 +30,12 @@ function helmholtz_equation(ψ::QuantumState, H::HamiltonOperator;
     return ϕ
 end
 
+"""
+    helmholtz_equation!(state, H; showprogress=false)
+
+Normalize and update a top-level state in place using its negative
+expectation energy in the Helmholtz inverse.
+"""
 function helmholtz_equation!(ψ::QuantumState, H::HamiltonOperator;
                             showprogress=false)
     normalize!(ψ)
@@ -261,6 +267,9 @@ function fock_matrix(sd::SlaterDeterminant, H::AbstractHamiltonOperator)
 end
 
 
+"""
+Return the matrix of orbital overlaps in a top-level determinant.
+"""
 function overlap_matrix(sd::SlaterDeterminant)
     #TODO Make this calculation to use symmetricity of the result
     # Also some kind of parallelization might work here
@@ -271,6 +280,12 @@ function overlap_matrix(sd::SlaterDeterminant)
 end
 
 
+"""
+    scf!(determinant, H; max_iter=10, tol=1e-6)
+
+Run the top-level restricted HF iteration with overlap-based stopping.
+Use the returned determinant as the final iterate.
+"""
 function scf!(sd::SlaterDeterminant, H::AbstractHamiltonOperator; max_iter::Int=10, tol=1E-6)
     @argcheck tol > 0
     @argcheck max_iter > 0
@@ -300,6 +315,11 @@ function scf!(sd::SlaterDeterminant, H::AbstractHamiltonOperator; max_iter::Int=
     return sd
 end
 
+"""
+    scf(determinant, H; max_iter=10, tol=1e-6)
+
+Copy the top-level determinant and run its restricted HF iteration.
+"""
 function scf(sd::SlaterDeterminant, H::AbstractHamiltonOperator; max_iter=10, tol=1E-6)
     tmp = deepcopy(sd)
     return scf!(tmp::SlaterDeterminant, H::AbstractHamiltonOperator; max_iter=max_iter, tol=tol)    

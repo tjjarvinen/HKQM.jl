@@ -1,4 +1,4 @@
-include("../../examples/magnetic-models.jl")
+include("magnetic-models.jl")
 using HKQM: export_vtk, plot_current, unit
 
 function magnetic_ring(number;iterations=120,aspect=number == 4 ? .8 : 1.,sweep=false,

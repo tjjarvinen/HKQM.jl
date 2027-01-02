@@ -6,12 +6,19 @@ using LinearAlgebra
 
 
 
+"""
+Evaluate the top-level Gaussian self-energy reference by auxiliary quadrature.
+"""
 function gaussiandensity_self_energy(rtol=1e-12; tmin=0, tmax=Inf)
     _f(x) = 1/(2x^2+1)^(3//2)
     return 2π^(5//2).*quadgk(_f, tmin, tmax, rtol=rtol)
 end
 
 
+"""
+Evaluate the top-level Coulomb reference for two Gaussian densities with
+exponents `a₁`, `a₂` and separation `d`.
+"""
 function gaussian_coulomb_integral(a₁=1, a₂=1,  d=0; rtol=1e-12, tmin=0, tmax=Inf)
     @assert a₁>0
     @assert a₂>0
@@ -227,6 +234,10 @@ function test_accuracy(ceg::AbstractElementGridSymmetricBox, ct::AbstractHelmhol
     return out
 end
 
+"""
+Compare automatic and analytical derivatives of a Gaussian Coulomb integral
+with respect to both exponents and the separation.
+"""
 function test_accuracy_ad(a, ne, ng, nt; tmax=300, α1=1, α2=1, d=0.5, δ=0.25, showprogress=true)
     ceg = ElementGridSymmetricBox(a, ne, ng)
     ct = optimal_coulomb_tranformation(ceg, nt; tmax=tmax, δ=δ)
@@ -259,6 +270,10 @@ end
 
 
 ##  Kinetic energy tests
+"""
+Compare the top-level kinetic expectation of a harmonic reference state
+against its analytic value. Return the calculated and reference energies.
+"""
 function test_kinetic_energy(a, ne, ng; ν=0, ω=1)
     ceg = ElementGridSymmetricBox(a, ne, ng)
 

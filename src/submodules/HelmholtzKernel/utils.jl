@@ -1,5 +1,12 @@
 
 
+"""
+    default_transformation_tensor(axis; array_type=Array)
+    default_transformation_tensor(grid, axis; array_type=nothing)
+
+Construct the default collocation Poisson transformation for one axis,
+or retrieve the stored transformation from a grid that carries it.
+"""
 function default_transformation_tensor(r_grid::AbstractElementGrid{T, 1}; array_type=Array) where {T}
     tgrid = ElementGridVectorLegendre(ElementVector(T(0), T(20), T(100)), 32)
     return ConcreteTransformationTensor(PoissonTensor(r_grid, tgrid); array_type=array_type)

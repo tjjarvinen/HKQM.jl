@@ -2,17 +2,53 @@ const SolverResult = Union{EigensolveResult,RHFResult,DFTResult}
 const CalculationResult = Union{SolverResult,IsolatedResult}
 const RestrictedResult = Union{RHFResult,DFTResult}
 
+"""
+    solver_result(result)
+
+Return the underlying eigensolver, RHF or DFT result. For an isolated
+calculation, use it to inspect solver status, diagnostics and history.
+"""
 solver_result(r::SolverResult) = r
 solver_result(r::IsolatedResult) = r.solver
+"""
+    get_states(result)
+    get_states(result, grid)
+
+Return the computed states. The one-argument form exposes the stored block.
+The grid form copies coefficients to a compatible geometry, element layout
+and mass metric, with optional storage or precision conversion.
+"""
 get_states(r::EigensolveResult) = r.states
 get_states(r::RestrictedResult) = r.occupied
 get_states(r::IsolatedResult) = get_states(r.solver)
+"""
+    orbital_energies(result)
+
+Return the final Ritz orbital energies in hartree, in state order.
+"""
 orbital_energies(r::SolverResult) = r.energies
 orbital_energies(r::IsolatedResult) = orbital_energies(r.solver)
+"""
+    electronic_energy(result)
+
+Return the electronic energy in hartree for restricted or isolated results,
+including the applicable electronic interaction energies.
+"""
 electronic_energy(r::RestrictedResult) = r.energy.total
 electronic_energy(r::IsolatedResult) = r.electronic_energy
+"""
+    total_energy(result)
+
+Return the energy in hartree. For isolated geometries this adds point nuclear
+repulsion to the electronic energy.
+"""
 total_energy(r::RestrictedResult) = electronic_energy(r)
 total_energy(r::IsolatedResult) = r.total_energy
+"""
+    isconverged(result)
+
+Test whether the solver met its convergence and termination criteria.
+"""
 isconverged(r::SolverResult) = r.converged
 isconverged(r::IsolatedResult) = isconverged(r.solver)
 get_elementgrid(r::CalculationResult) = get_elementgrid(first(get_states(r)))
@@ -136,6 +172,13 @@ electron_density(r::RestrictedResult) = electron_density(r.occupied)
 electron_density(r::EigensolveResult) = sum(electron_density,r.states)
 electron_density(r::IsolatedResult) = electron_density(r.solver)
 
+"""
+    charge_density(state_or_result; charge=-1u"e_au")
+    charge_density(number_density; charge=-1u"e_au")
+
+Multiply the electron number density by the signed charge to obtain charge
+per native coordinate volume.
+"""
 charge_density(input;kwargs...) = charge_density(electron_density(input);kwargs...)
 function charge_density(density::ScalarField;charge=-1u"e_au")
     dimension(charge) == dimension(u"C") || throw(ArgumentError("charge must have electric charge units"))

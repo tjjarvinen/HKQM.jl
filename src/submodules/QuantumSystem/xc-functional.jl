@@ -9,13 +9,17 @@ const XC_STANDARD = (
 )
 
 """
-    XCFunctional(identifier)
-    XCFunctional(exchange, correlation)
+    XCFunctional(identifier; mode=:auto, library=nothing)
+    XCFunctional(exchange, correlation; mode=:auto, library=nothing)
 
 Resolve an unpolarized Libxc functional or a semilocal exchange/correlation
 pair. Named recipes include `:lda` (Slater + VWN5), `:pbe`, `:blyp`,
 `:bp86`, `:kt2`, `:pbe0` and `:b3lyp` (Libxc's VWN-RPA variant).
-Standard Libxc identifiers also work. See [`xc_metadata`](@ref).
+Standard Libxc identifiers also work. With device arrays, `mode=:staged`
+runs XC batches on CPU Libxc and transfers the results back to the device.
+`mode=:native` uses a configured device `LibxcLibrary`. CPU arrays use
+CPU Libxc. Use `close(functional)` to release library resources and
+[`xc_metadata`](@ref) to inspect derivative support.
 """
 struct XCFunctional{F,L}
     _components::F

@@ -1,112 +1,163 @@
 # Electronic structure theory
 
-## Residual updates and the occupied subspace
+The projected kernel gives us a practical inverse of the shifted kinetic
+operator. This chapter uses that inverse to solve for bound states of a
+fixed Hamiltonian and then for the occupied orbitals of a self-consistent
+one.
 
-Write the numerical one-electron Hamiltonian as ``h=T+V`` with
-``T=-a\Delta``, ``a=\hbar^2/(2m)>0``, and use the Galerkin representation of
-each term. For a metric-orthonormal trial block ``C``, compute its
-projected Ritz matrix ``\Lambda=C^\dagger MhC`` and residual
-``R=hC-C\Lambda``. The default fixed-shift update is
+## Update a trial subspace
+
+Write the Schrödinger equation as ``(T+V)\phi=E\phi``, with
+``T=-a\Delta`` and ``a=\hbar^2/(2m)``. To update the occupied subspace as a whole, collect the trial states
+as columns of a block ``C``. For an orthonormal block in the mass metric, the
+Ritz matrix and residual are
 ```math
-  \widetilde C=C-\eta(T-\mu)^{-1}R,\qquad
-  (T-\mu)^{-1}R=\frac{1}{4\pi a}\operatorname{Yukawa}_{\sqrt{-\mu/a}}R
-  \quad(\mu<0).
+C^\dagger MC=I,\qquad
+\Lambda=C^\dagger M H C,\qquad R=H C-C\Lambda .
 ```
-Here the Yukawa action is projected into the basis, ``\eta`` is the
-damping, and metric orthonormalization restores ``C^\dagger MC=I``.
-The separate integral form applies the same inverse to
-``C\Lambda-(V+\mu)C``. Magnetic terms enter the nonkinetic action in this
-identity. A block Ritz diagonalization gives orbital values and rotations.
-The solver's numerical shift stays separate from the energies and the
-exterior binding threshold, which is zero for a decaying field-free
-potential. Intermediate Ritz values may be positive. The trial block
-determines which symmetry sectors the iteration can reach. Test binding
-and the final differential residual in addition to energy and subspace
-stability. A small occupied residual alone gives no virtual spectrum.
+The eigenvalues of ``\Lambda`` are the Ritz energies. Its eigenvectors
+rotate the block into approximate eigenstates. The residual tests the
+part of the Hamiltonian action outside the current block.
 
-Restricted SCF replaces ``h`` in the occupied residual by the
-self-consistent Fock or Kohn–Sham action. The orbital-residual strategy
-updates the orbitals using the current operator each sweep. The fixed-Fock
-strategy uses an inner eigenproblem with a frozen operator and rebuilds it
-as the outer occupied space changes. A frozen operator returned by
-`fock_operator` or `kohn_sham_operator` can also be applied independently.
+Choose a negative numerical shift ``\mu``. Adding and subtracting it
+isolates the inverse discussed in [Green's functions](@ref green-functions).
+```math
+\begin{aligned}
+(T-\mu)C &= C\Lambda-(V+\mu)C+R,\\
+(T-\mu)^{-1}
+ &=\frac{1}{4\pi a}\operatorname{Yukawa}_{\sqrt{-\mu/a}} .
+\end{aligned}
+```
+Here the Yukawa notation denotes convolution with the positive screened
+kernel followed by projection. The inverse in the algorithm is the
+projected free-space operation. The residual update takes the step
+```math
+\widetilde C=C-\eta(T-\mu)^{-1}R
+```
+with damping ``\eta``. The direct integral update instead constructs
+the target block by applying the inverse to ``C\Lambda-(V+\mu)C`` and
+mixes it with the old block. Magnetic terms can enter the nonkinetic
+action when retaining the field-free resolvent.
+
+After each step restore metric orthonormality. A rank-deficient or
+symmetry-restricted starting block can miss the intended occupied states.
+Small residuals establish approximate solutions in the accessible block.
+Binding and accuracy of the trial space require independent checks.
 
 ## Restricted Hartree–Fock
 
-For spatial orbitals of unit metric norm, let ``J_j`` be multiplication
-by the Coulomb potential of ``|\phi_j|^2``, and
-``K_jv=\phi_j\,\operatorname{Coulomb}(\phi_j^*v)``. In atomic units
+For closed shells, use one normalized spatial orbital for each pair of
+electrons. In atomic units, write the one-electron Hamiltonian as ``h``.
+For orbital ``\phi_j`` define the Coulomb and exchange operations by
 ```math
- F=h+2\sum_j J_j-\sum_j K_j,\qquad
- E_{\rm elec}=2\sum_i h_{ii}
-                +\sum_{ij}(2J_{ij}-K_{ij}).
+J_j v = \operatorname{Coulomb}(|\phi_j|^2)\,v,\qquad
+K_j v = \phi_j\,\operatorname{Coulomb}(\phi_j^*v).
 ```
-Here ``J_{ij}=\langle\phi_i,J_j\phi_i\rangle_M`` and ``K_{ij}`` is
-defined analogously. The one-electron terms count both spins, and the
-two-electron expression includes the pair-counting factor. Poisson
-applies to the projected density and to exchange pair densities. The
-resulting potential or exchange pair is multiplied back into the trial
-space with the active metric's projection. Occupied-block exchange can
-reuse one Coulomb result for each unordered orbital pair, using conjugation
-for the reversed pair. An arbitrary trial orbital needs its own pair
-densities. At fixed spatial discretization an occupied exchange sweep has
-quadratic pair count. The iteration cost also includes projection, local
-operators, orthonormalization and the number of sweeps.
+The Coulomb symbol here uses the positive ``1/R`` kernel. On the grid,
+orbital products are projected to form sources. Resulting potentials
+are multiplied back into the trial space with the active mass metric.
 
-## Kohn–Sham DFT
-
-The restricted density on element quadrature is ``\rho=2\sum_i
-|B\phi_i|^2``, with derivative
-``\partial_d\rho=4\operatorname{Re}\sum_i (B\phi_i)^*D_d\phi_i``
-and ``\sigma=|\nabla\rho|^2``. Here ``B`` evaluates the basis,
-``D_d`` evaluates its derivative and units in the following equations are
-atomic. Libxc evaluates the semilocal energy per volume ``f(\rho,\sigma)``
-and its partial derivatives. From
+With ``J_{ij}=\langle\phi_i,J_j\phi_i\rangle_M`` and analogous
+definitions for ``K_{ij}`` and ``h_{ii}``, the occupied equations use
 ```math
- \delta E_{\rm xc}=\sum_{\rm elements}\sum_\gamma w_\gamma
- [ f_\rho\,\delta\rho+2f_\sigma\nabla\rho\cdot\nabla\delta\rho]_\gamma
+F=h+2\sum_j J_j-\sum_j K_j,\qquad
+E_{\rm elec}=2\sum_i h_{ii}
+ +\sum_{ij}(2J_{ij}-K_{ij}).
 ```
-and the derivative of the orbital products, the element load is
+The Hartree term counts both spins, exchange acts between equal spins,
+and the two-electron energy includes the pair-counting factor.
+The potential depends on the block being solved for. One SCF strategy
+rebuilds it at each residual sweep. A fixed-Fock strategy solves an
+inner eigenproblem with the operator held fixed and rebuilds it in the
+outer iteration. Exchange on the occupied block can reuse the result
+for an unordered orbital pair by conjugation. Applying the operator to
+an arbitrary state requires that state's own exchange pairs.
+
+## Kohn–Sham DFT and the weak XC derivative
+
+Kohn–Sham DFT uses the full Hartree action of the restricted number
+density and replaces exchange and correlation with a density functional,
+possibly including a specified fraction of exact exchange. Let ``B``
+and ``D_d`` evaluate an orbital and its derivative at local quadrature
+nodes. The density and its gradient there are
 ```math
- W_{\rm xc}=B^\dagger\operatorname{diag}(wf_\rho)B+
-  \sum_d \left[D_d^\dagger\operatorname{diag}(wg_d)B+
-  B^\dagger\operatorname{diag}(wg_d)D_d\right],\qquad
- g_d=2 f_\sigma\,\partial_d\rho .
+\rho=2\sum_i |B\phi_i|^2,\qquad
+\partial_d\rho=4\operatorname{Re}\sum_i (B\phi_i)^*D_d\phi_i,\qquad
+\sigma=|\nabla\rho|^2 .
 ```
-Assemble before applying ``V_{\rm xc}=M^{-1}W_{\rm xc}``. For a real
-variation parameter and one varied doubly occupied orbital, the first
-variation is ``4\operatorname{Re}\langle\delta\phi,V_{\rm xc}\phi\rangle_M``.
-The weak form uses first derivatives and avoids a strong-form divergence.
+Libxc supplies the semilocal energy per electron, ``z_k``. The integrand
+HKQM sums over quadrature is the energy per volume
+``f(\rho,\sigma)=\rho z_k``. The Libxc quantities `vrho` and `vsigma`
+give partial derivatives of this energy density. Varying the energy gives
+```math
+\delta E_{\rm xc}=\sum_{\rm elements}\sum_\gamma w_\gamma
+ [ f_\rho\,\delta\rho+2f_\sigma\nabla\rho\cdot\nabla\delta\rho]_\gamma .
+```
+The density variation contributes a multiplication load. The gradient
+variation can differentiate either orbital factor, giving two terms
+that are adjoints of each other. Put ``g_d=2 f_\sigma\,\partial_d\rho``.
+The element matrix is
+```math
+W_{\rm xc}=B^\dagger\operatorname{diag}(wf_\rho)B+
+  \sum_d\left[D_d^\dagger\operatorname{diag}(wg_d)B+
+  B^\dagger\operatorname{diag}(wg_d)D_d\right].
+```
+After assembly, ``V_{\rm xc}=M^{-1}W_{\rm xc}``. For one varied,
+doubly occupied orbital and a real variation parameter, its energy
+derivative is ``4\operatorname{Re}\langle\delta\phi,V_{\rm xc}\phi\rangle_M``.
+The weak form uses only first spatial derivatives.
 
-The Hartree action uses the projected total density. The KS energy adds
-half the Hartree density–potential integral, the integrated semilocal
-energy and, for a global hybrid, the fraction of restricted exact-exchange
-energy specified by the functional. The corresponding operator adds
-``V_{\rm xc}`` and subtracts that fraction of ``K``. LDA has ``g=0``.
-Pure GGAs skip the exchange pair integrals. The B3LYP selector uses
-Libxc's VWN-RPA variant with 20% full-range exchange. Libxc evaluates
-in Float64, even for Float32 coefficient calculations. ForwardDiff
-propagates tangents through its tabulated derivatives with one extra
-derivative order, so first-order response of the XC operator requires
-second derivatives. Meta-GGAs need additional density variables and
-operator terms, and range-separated hybrids need other exchange kernels.
+With Hartree potential ``v_{\rm H}`` and global exchange fraction
+``\alpha``, the KS operator and electronic energy take the forms
+```math
+\begin{aligned}
+F_{\rm KS} &= h + v_{\rm H} + V_{\rm xc} - \alpha \sum_j K_j,\\
+E_{\rm elec} &= 2\sum_i h_{ii}
+  +\tfrac12\int \rho v_{\rm H}\,d^3r
+  + E_{\rm xc}-\alpha\sum_{ij}K_{ij}.
+\end{aligned}
+```
+The Hartree factor of one half prevents double counting. LDA has no
+density-gradient term, and pure GGAs have zero exact-exchange fraction.
+HKQM's B3LYP uses Libxc's VWN-RPA variant with ``\alpha=0.20``.
+Meta-GGAs need additional density variables and operator terms.
+Range-separated hybrids need additional exchange kernels.
 
-## External and nuclear potentials
+## Smooth the nuclear attraction
 
-A point Coulomb singularity induces a cusp that is difficult to represent
-with smooth element polynomials. Resolved nuclear models supply a local
-electron potential in hartree at positions in bohr. For nuclear charge
-``Z`` and width ``c``, the Gaussian model is
-``-Z\operatorname{erf}(r/c)/r``. Harrison adds
-``-Z(e^{-(r/c)^2}+16e^{-4(r/c)^2})/(3c\sqrt\pi)`` to the Gaussian
-model to cancel low radial error moments. Gygi constructs a normalized
-smooth hydrogenic 1s orbital proportional to
-``\exp[-x\operatorname{erf}(ax)+b e^{-a^2x^2}]``, ``x=Zr``,
-and inverts its radial Schrödinger equation at ``-Z^2/2``.
-A tighter grid resolves a chosen regularization more accurately.
-Convergence to the point-nucleus model requires changing the smoothing
-scale independently. Isolated molecular results add point nuclear
-repulsion to the electronic energy. Custom local Hamiltonians can use
-arbitrary fields without a molecular geometry or a nuclear energy term.
+The Coulomb singularity enforces a cusp in an all-electron wave function.
+A regularized potential trades the cusp for a short length scale that
+polynomial elements can resolve. For charge ``Z`` and smoothing width
+``c``, Gaussian and Harrison attractions are
+```math
+\begin{aligned}
+V_{\rm G}(r)&=-Z\frac{\operatorname{erf}(r/c)}{r},\\
+V_{\rm H}(r)&=V_{\rm G}(r)
+ -\frac{Z}{3c\sqrt\pi}\big[e^{-(r/c)^2}+16e^{-4(r/c)^2}\big].
+\end{aligned}
+```
+The Harrison correction cancels low radial error moments. It can use
+an explicit width or an empirical width proportional to the cube root
+of the specified energy scale divided by ``Z^5``. Gygi constructs a
+smooth hydrogenic orbital with the same norm. With ``x=Zr`` its radial
+shape is proportional to
+```math
+\exp[-x\operatorname{erf}(ax)+b\,e^{-a^2x^2}],
+```
+where normalization determines ``b`` and ``a`` controls sharpness.
+Inverting the radial Schrödinger equation at energy ``-Z^2/2`` gives
+the regularized potential. These models regularize nuclear attraction
+and retain the explicitly treated electrons. Converging the grid for a
+fixed regularization is separate from changing the smoothing toward
+the point-nucleus limit. Molecular totals add point nuclear repulsion
+to the electronic energy.
 [Harrison et al.](https://doi.org/10.1063/1.1791051) ·
 [Lehtola's study of the Gygi potential](https://doi.org/10.1021/acs.jctc.3c00530)
+
+## Practical correspondence
+
+The solver results retain the occupied block and settings for frozen
+Fock or KS actions. Libxc evaluates in Float64. Differentiating the XC
+operator for [magnetic response](@ref "Magnetic response theory")
+requires its second derivatives. See [Electronic structure](@ref) and
+[Numerical settings](@ref) for starting states and convergence checks.

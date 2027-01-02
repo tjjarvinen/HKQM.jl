@@ -12,4 +12,4 @@ export HKQM_RING_FUNCTIONAL=b3lyp
 shift 2
 export OPENBLAS_NUM_THREADS="${OPENBLAS_NUM_THREADS:-4}"
 exec /usr/bin/time -v julia --project --threads="${HKQM_RING_THREADS:-8}" \
-    examples/magnetic-ring.jl "${method[@]}" "$@"
+    development/examples/magnetic-ring-m9.jl "${method[@]}" "$@"
