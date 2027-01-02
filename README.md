@@ -47,7 +47,8 @@ result = eigensolve(
     # ignore energy and eigen vector subspace
     # from solution treshold
     energy_tol=nothing, subspace_tol=nothing,
-    verbosity=0)
+    verbosity=0
+)
 isconverged(result) || error("Eigensolve stopped with $(result.status)")
 @show only(orbital_energies(result)) only(result.diagnostics.differential_residuals)
 ```
@@ -76,7 +77,7 @@ hf = rhf(
     grid_options=(; target_width=1u"Å", padding=3u"Å", npoints=5),
     shift=-0.8, damping=0.7, residual_tol=2e-5,
     energy_tol=nothing, subspace_tol=nothing, verbosity=1,
-    # Auxiliary integration settings
+    # Local potential (electron-nuclear potential) specific options
     local_options=(; quadrature=8)
 )
 solver = solver_result(hf)

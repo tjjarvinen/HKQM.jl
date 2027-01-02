@@ -106,4 +106,5 @@ arrays stay on the device. The native policy requires a compatible device
 Libxc library and synchronized interop callback, supplied through
 `LibxcLibrary(path; prototype, interop)` and `xc_library`, or through a
 configured native functional. Missing native configuration raises an error.
-See [Examples](@ref) for a staged AMDGPU script.
+See [Examples](@ref) for a staged GPU script with AMDGPU, CUDA and
+oneAPI backend choices.

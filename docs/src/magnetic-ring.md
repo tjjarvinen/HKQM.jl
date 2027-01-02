@@ -11,7 +11,7 @@ substituting the filename you downloaded.
 | [Poisson and Helmholtz](https://raw.githubusercontent.com/tjjarvinen/HKQM.jl/master/examples/poisson-helmholtz.jl) | None | Maximum nodal and weighted relative errors against Gaussian references. Small CPU calculation. |
 | [Restricted H₂](https://raw.githubusercontent.com/tjjarvinen/HKQM.jl/master/examples/electronic-structure.jl) | AtomsBase | RHF and B3LYP energies, residuals and integrated electron density. Small CPU calculation. |
 | [Six-center Gaussian ring](https://raw.githubusercontent.com/tjjarvinen/HKQM.jl/master/examples/magnetic-ring.jl) | CairoMakie only for the optional plot | Converged reference, response residuals, flux, continuity and moment derivative. Allow several minutes and roughly 1.5 GiB process memory on a CPU. |
-| [Staged GPU DFT](https://raw.githubusercontent.com/tjjarvinen/HKQM.jl/master/examples/gpu-electronic-structure.jl) | AtomsBase and AMDGPU | H₂ B3LYP total energy and residual. Requires a working AMD GPU setup and uses CPU Libxc for XC batches. |
+| [Staged GPU DFT](https://raw.githubusercontent.com/tjjarvinen/HKQM.jl/master/examples/gpu-electronic-structure.jl) | AtomsBase and one of AMDGPU, CUDA or oneAPI | H₂ B3LYP total energy and residual. Choose one backend block in the script. Requires a Float64-capable device and uses CPU Libxc for XC batches. |
 
 ## [Six-center Gaussian ring](@id gaussian-ring-example)
 
